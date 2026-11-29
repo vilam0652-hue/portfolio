@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Хамелеон — игра на угадывание и блеф</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-950:#0e1912;
+    --panel-850:#16241c;
+    --panel-800:#1c2e23;
+    --line-700:#2e4534;
+    --line-600:#3a5642;
+    --moss-400:#7fbf6b;
+    --moss-300:#a3d98f;
+    --flame-500:#e2934a;
+    --flame-400:#eeab6b;
+    --bone-100:#f1ede1;
+    --bone-500:#9fae9a;
+    --bone-600:#7c8c78;
+    --danger:#d9694f;
+    --font-display:'Fraunces', Georgia, 'Times New Roman', serif;
+    --font-body:'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --radius-lg:22px;
+    --radius-md:14px;
+    --radius-sm:9px;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    font-family:var(--font-body);
+    background:var(--ink-950);
+    color:var(--bone-100);
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px 16px;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  #bg-canvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    z-index:0;
+    opacity:.55;
+  }
+
+  .app{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width:520px;
+  }
+
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    justify-content:center;
+    margin-bottom:18px;
+  }
+  .brand-mark{
+    width:34px; height:34px;
+    border-radius:50%;
+    border:1.5px solid var(--line-600);
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:16px;
+    color:var(--moss-300);
+    background:var(--panel-850);
+    flex-shrink:0;
+  }
+  .brand-title{
+    font-family:var(--font-display);
+    font-weight:900;
+    font-size:15px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--bone-500);
+  }
+
+  .stage{
+    background:var(--panel-850);
+    border:1px solid var(--line-700);
+    border-radius:var(--radius-lg);
+    padding:30px 26px 26px;
+    box-shadow:0 30px 60px -25px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.03) inset;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .screen{ display:none; animation:sceneIn .38s ease; }
+  .screen.active{ display:block; }
+  @keyframes sceneIn{
+    from{ opacity:0; transform:translateY(6px) scale(.99); }
+    to{ opacity:1; transform:translateY(0) scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .screen{ animation:none; }
+  }
+
+  h1.title{
+    font-family:var(--font-display);
+    font-weight:900;
+    font-size:clamp(34px, 9vw, 46px);
+    text-align:center;
+    margin:6px 0 2px;
+    line-height:1;
+    letter-spacing:-.01em;
+    background:linear-gradient(90deg, var(--moss-400), var(--flame-400), var(--moss-400));
+    background-size:220% 100%;
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    animation:shift 7s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce){
+    h1.title{ animation:none; background:none; color:var(--moss-400); }
+  }
+  @keyframes shift{
+    0%,100%{ background-position:0% 50%; }
+    50%{ background-position:100% 50%; }
+  }
+
+  .subtitle{
+    text-align:center;
+    color:var(--bone-500);
+    font-size:14.5px;
+    line-height:1.55;
+    max-width:38ch;
+    margin:0 auto 26px;
+  }
+
+  h2.heading{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:22px;
+    margin:0 0 4px;
+    color:var(--bone-100);
+  }
+  .eyebrow{
+    text-transform:uppercase;
+    letter-spacing:.13em;
+    font-size:11.5px;
+    font-weight:700;
+    color:var(--moss-300);
+    margin:0 0 6px;
+  }
+  .lede{
+    color:var(--bone-500);
+    font-size:14px;
+    line-height:1.5;
+    margin:0 0 20px;
+  }
+
+  /* buttons */
+  button{ font-family:var(--font-body); cursor:pointer; }
+  .btn{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    width:100%;
+    padding:15px 18px;
+    border-radius:var(--radius-md);
+    border:1px solid transparent;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:.01em;
+    transition:transform .12s ease, filter .12s ease, background .12s ease;
+  }
+  .btn:active{ transform:scale(.98); }
+  .btn-primary{
+    background:linear-gradient(180deg, var(--moss-400), #6aab58);
+    color:#0e1912;
+  }
+  .btn-primary:hover{ filter:brightness(1.08); }
+  .btn-secondary{
+    background:transparent;
+    border-color:var(--line-600);
+    color:var(--bone-100);
+  }
+  .btn-secondary:hover{ background:var(--panel-800); }
+  .btn-flame{
+    background:linear-gradient(180deg, var(--flame-500), #c67534);
+    color:#1a0f04;
+  }
+  .btn-ghost{
+    background:none;
+    border:none;
+    color:var(--bone-500);
+    font-size:13px;
+    font-weight:600;
+    padding:8px;
+    width:auto;
+  }
+  .btn-ghost:hover{ color:var(--bone-100); }
+  .btn:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn-row{ display:flex; gap:10px; margin-top:8px; }
+  .btn-row .btn{ width:auto; flex:1; }
+
+  /* setup: player list */
+  .players{ display:flex; flex-direction:column; gap:9px; margin-bottom:16px; }
+  .player-row{
+    display:flex; align-items:center; gap:10px;
+    background:var(--panel-800);
+    border:1px solid var(--line-700);
+    border-radius:var(--radius-sm);
+    padding:4px 4px 4px 14px;
+  }
+  .player-row .avatar{
+    width:26px; height:26px; border-radius:50%;
+    background:var(--line-700);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:800; color:var(--moss-300);
+    flex-shrink:0;
+    font-family:var(--font-display);
+  }
+  .player-row input{
+    flex:1; min-width:0;
+    background:none; border:none; outline:none;
+    color:var(--bone-100);
+    font-family:var(--font-body);
+    font-size:15px; font-weight:600;
+    padding:10px 0;
+  }
+  .player-row input::placeholder{ color:var(--bone-600); }
+  .remove-btn{
+    width:32px; height:32px; flex-shrink:0;
+    border:none; background:none; color:var(--bone-600);
+    border-radius:50%;
+    font-size:18px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .remove-btn:hover{ color:var(--danger); background:rgba(217,105,79,.12); }
+
+  .field-label{
+    font-size:12px; font-weight:700; color:var(--bone-500);
+    text-transform:uppercase; letter-spacing:.09em;
+    margin:18px 0 8px;
+  }
+  select, .count-row{
+    width:100%;
+    background:var(--panel-800);
+    border:1px solid var(--line-700);
+    border-radius:var(--radius-sm);
+    color:var(--bone-100);
+    font-family:var(--font-body);
+    font-size:14.5px; font-weight:600;
+    padding:12px 14px;
+  }
+  select{ appearance:none; -webkit-appearance:none; }
+  .select-wrap{ position:relative; }
+  .select-wrap::after{
+    content:"⌄";
+    position:absolute; right:14px; top:50%; transform:translateY(-55%);
+    color:var(--bone-500); pointer-events:none; font-size:16px;
+  }
+
+  .count-row{ display:flex; align-items:center; justify-content:space-between; }
+  .stepper{ display:flex; align-items:center; gap:14px; }
+  .stepper button{
+    width:30px; height:30px; border-radius:50%;
+    border:1px solid var(--line-600); background:var(--panel-850);
+    color:var(--bone-100); font-size:16px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .stepper button:hover{ border-color:var(--moss-400); color:var(--moss-300); }
+  .stepper span{ min-width:16px; text-align:center; font-variant-numeric:tabular-nums; font-weight:800; }
+
+  .hint{ font-size:12.5px; color:var(--bone-600); margin-top:6px; line-height:1.5; }
+  .error-text{ font-size:12.5px; color:var(--danger); margin-top:6px; min-height:16px; }
+
+  .divider{ height:1px; background:var(--line-700); margin:22px 0; border:none; }
+
+  /* passing card / reveal */
+  .pass-card{ text-align:center; padding:10px 0 4px; }
+  .pass-name{
+    font-family:var(--font-display);
+    font-weight:800;
+    font-size:26px;
+    margin:2px 0 6px;
+  }
+  .pass-icon{
+    width:64px; height:64px; border-radius:50%;
+    background:var(--panel-800);
+    border:1.5px solid var(--line-600);
+    margin:0 auto 14px;
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-display); font-weight:700; font-size:26px; color:var(--moss-300);
+  }
+
+  .role-card{ text-align:center; }
+  .role-tag{
+    display:inline-block;
+    padding:6px 14px;
+    border-radius:999px;
+    font-size:11.5px; font-weight:800;
+    letter-spacing:.08em; text-transform:uppercase;
+    margin-bottom:14px;
+  }
+  .role-tag.normal{ background:rgba(127,191,107,.16); color:var(--moss-300); }
+  .role-tag.chameleon{ background:rgba(226,147,74,.18); color:var(--flame-400); }
+
+  .category-name{
+    font-family:var(--font-display); font-weight:800;
+    font-size:21px; margin:0 0 16px;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(2, 1fr);
+    gap:8px;
+    margin-bottom:6px;
+  }
+  .cell{
+    background:var(--panel-800);
+    border:1px solid var(--line-700);
+    border-radius:10px;
+    padding:11px 8px;
+    font-size:13px; font-weight:600;
+    text-align:center;
+    line-height:1.3;
+  }
+  .cell.secret{
+    background:rgba(127,191,107,.14);
+    border-color:var(--moss-400);
+    color:var(--moss-300);
+    font-weight:800;
+    position:relative;
+  }
+  .cell.secret::after{
+    content:"секрет";
+    position:absolute; top:-8px; right:6px;
+    background:var(--moss-400); color:#0e1912;
+    font-size:8.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
+    padding:2px 6px; border-radius:999px;
+  }
+  .cell.pickable{ cursor:pointer; transition:border-color .12s, background .12s; }
+  .cell.pickable:hover{ border-color:var(--flame-500); }
+  .cell.picked{ border-color:var(--flame-500); background:rgba(226,147,74,.14); }
+
+  .warn-box{
+    background:rgba(226,147,74,.1);
+    border:1px solid rgba(226,147,74,.35);
+    border-radius:var(--radius-sm);
+    padding:12px 14px;
+    font-size:13px; color:var(--flame-400);
+    line-height:1.5;
+    margin:14px 0 4px;
+    text-align:left;
+  }
+
+  /* timer */
+  .timer-wrap{ text-align:center; margin:8px 0 22px; }
+  .timer-num{
+    font-family:var(--font-display); font-weight:900;
+    font-size:56px; line-height:1;
+    font-variant-numeric:tabular-nums;
+    color:var(--bone-100);
+  }
+  .timer-num.low{ color:var(--flame-400); }
+  .timer-bar{
+    width:100%; height:6px; border-radius:999px;
+    background:var(--panel-800); overflow:hidden; margin-top:14px;
+  }
+  .timer-fill{
+    height:100%; background:var(--moss-400);
+    transition:width 1s linear, background .3s ease;
+    border-radius:999px;
+  }
+  .timer-fill.low{ background:var(--flame-500); }
+
+  /* voting list */
+  .vote-list{ display:flex; flex-direction:column; gap:8px; margin-bottom:6px; }
+  .vote-item{
+    display:flex; align-items:center; gap:12px;
+    background:var(--panel-800);
+    border:1px solid var(--line-700);
+    border-radius:var(--radius-sm);
+    padding:13px 14px;
+    font-weight:700; font-size:14.5px;
+    transition:border-color .12s, background .12s;
+  }
+  .vote-item:hover{ border-color:var(--moss-400); }
+  .vote-item .avatar{
+    width:28px; height:28px; border-radius:50%;
+    background:var(--line-700); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:800; color:var(--moss-300);
+    font-family:var(--font-display);
+  }
+
+  /* scoreboard */
+  .score-list{ display:flex; flex-direction:column; gap:7px; margin-bottom:6px; }
+  .score-item{
+    display:flex; align-items:center; gap:12px;
+    padding:11px 14px;
+    border-radius:var(--radius-sm);
+    background:var(--panel-800);
+    border:1px solid var(--line-700);
+  }
+  .score-item.leader{ border-color:var(--moss-400); background:rgba(127,191,107,.09); }
+  .score-item .name{ flex:1; font-weight:700; font-size:14.5px; }
+  .score-item .pts{
+    font-variant-numeric:tabular-nums;
+    font-weight:800; font-family:var(--font-display);
+    font-size:17px; color:var(--moss-300);
+  }
+
+  .result-banner{
+    text-align:center;
+    padding:18px 14px 20px;
+    border-radius:var(--radius-md);
+    margin-bottom:18px;
+  }
+  .result-banner.win{ background:rgba(127,191,107,.12); border:1px solid rgba(127,191,107,.35); }
+  .result-banner.lose{ background:rgba(226,147,74,.12); border:1px solid rgba(226,147,74,.35); }
+  .result-banner .headline{
+    font-family:var(--font-display); font-weight:800; font-size:22px; margin:0 0 6px;
+  }
+  .result-banner .detail{ font-size:13.5px; color:var(--bone-500); line-height:1.5; }
+
+  .rules-toggle{
+    position:fixed; top:18px; right:18px;
+    width:36px; height:36px; border-radius:50%;
+    background:var(--panel-850); border:1px solid var(--line-700);
+    color:var(--bone-500); font-family:var(--font-display); font-weight:700;
+    z-index:5;
+  }
+  .rules-toggle:hover{ color:var(--moss-300); border-color:var(--moss-400); }
+
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(6,10,7,.72);
+    display:none; align-items:center; justify-content:center;
+    z-index:10; padding:20px;
+  }
+  .modal-overlay.active{ display:flex; }
+  .modal{
+    background:var(--panel-850); border:1px solid var(--line-700);
+    border-radius:var(--radius-lg); padding:26px;
+    max-width:460px; width:100%; max-height:80vh; overflow-y:auto;
+  }
+  .modal h3{ font-family:var(--font-display); font-size:20px; margin:0 0 14px; }
+  .modal ol{ padding-left:20px; margin:0 0 16px; color:var(--bone-500); font-size:14px; line-height:1.7; }
+  .modal ol li::marker{ color:var(--moss-300); font-weight:800; }
+  .modal p.note{ font-size:13px; color:var(--bone-600); line-height:1.6; }
+
+  ::selection{ background:var(--moss-400); color:#0e1912; }
+
+  :focus-visible{ outline:2px solid var(--moss-400); outline-offset:2px; }
+
+  @media (max-width:400px){
+    .stage{ padding:24px 18px 20px; }
+    .grid{ grid-template-columns:repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<button class="rules-toggle" id="rulesBtn" aria-label="Правила игры" title="Правила игры">?</button>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3>Как играть</h3>
+    <ol>
+      <li>Введите игроков (3–8 человек) и передавайте одно устройство по кругу.</li>
+      <li>Каждый раунд выбирается категория и секретное слово из сетки 16 слов. Все игроки видят это слово — кроме одного, тайного Хамелеона.</li>
+      <li>Хамелеон видит только категорию и всю сетку слов, но не знает, какое из них секретное.</li>
+      <li>По очереди вслух назовите по одному слову-ассоциации к секретному слову — не называя его самого. Хамелеон блефует, стараясь угадать по чужим подсказкам.</li>
+      <li>После круга подсказок обсудите вслух и решите, кто, по-вашему, Хамелеон — затем выберите его в приложении.</li>
+      <li>Если Хамелеона вычислили — у него есть последний шанс: угадать секретное слово из сетки. Угадал — очки достаются ему. Не угадал — очки получают остальные.</li>
+      <li>Если Хамелеон не пойман (или обвинили не того) — Хамелеон побеждает в раунде.</li>
+    </ol>
+    <p class="note">Игра — для живого общения в одной комнате: устройство только показывает роли, сетку слов и таймер, а обсуждение и голосование происходят вслух.</p>
+    <button class="btn btn-primary" id="closeRules">Понятно</button>
+  </div>
+</div>
+
+<div class="app">
+  <div class="brand">
+    <div class="brand-mark">Х</div>
+    <div class="brand-title">Хамелеон</div>
+  </div>
+
+  <div class="stage">
+
+    <!-- SETUP -->
+    <section class="screen active" id="screen-setup">
+      <h1 class="title">Хамелеон</h1>
+      <p class="subtitle">Игра на блеф и дедукцию. Один среди вас не знает секретного слова — сможет ли он остаться незамеченным?</p>
+
+      <div class="eyebrow">Игроки</div>
+      <div class="players" id="playersList"></div>
+      <button class="btn btn-secondary" id="addPlayerBtn" type="button">+ Добавить игрока</button>
+      <div class="error-text" id="playersError"></div>
+
+      <hr class="divider">
+
+      <div class="field-label">Категория</div>
+      <div class="select-wrap">
+        <select id="categorySelect"></select>
+      </div>
+
+      <div class="field-label">Раундов</div>
+      <div class="count-row">
+        <span id="roundsLabel">5 раундов</span>
+        <div class="stepper">
+          <button type="button" id="roundsMinus" aria-label="Меньше">−</button>
+          <span id="roundsValue">5</span>
+          <button type="button" id="roundsPlus" aria-label="Больше">+</button>
+        </div>
+      </div>
+
+      <div class="field-label">Время на подсказки</div>
+      <div class="count-row">
+        <span id="timeLabel">90 секунд</span>
+        <div class="stepper">
+          <button type="button" id="timeMinus" aria-label="Меньше">−</button>
+          <span id="timeValue">90</span>
+          <button type="button" id="timePlus" aria-label="Больше">+</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" id="startGameBtn" type="button" style="margin-top:24px;">Начать игру</button>
+    </section>
+
+    <!-- ROUND INTRO -->
+    <section class="screen" id="screen-round-intro">
+      <div class="eyebrow" id="roundOfLabel">Раунд 1 из 5</div>
+      <h2 class="heading">Готовы начать раунд?</h2>
+      <p class="lede">Устройство сейчас пройдёт по кругу — каждый увидит свою роль тайно. Не подглядывайте за соседями.</p>
+      <div class="pass-card">
+        <div class="pass-icon">🎲</div>
+      </div>
+      <button class="btn btn-primary" id="beginRevealBtn" type="button">Раздать роли</button>
+      <button class="btn btn-ghost" id="reshuffleCategoryBtn" type="button" style="display:block; margin:10px auto 0;">Сменить категорию раунда</button>
+    </section>
+
+    <!-- REVEAL: PASS -->
+    <section class="screen" id="screen-pass">
+      <div class="eyebrow">Передайте устройство</div>
+      <div class="pass-card">
+        <div class="pass-icon" id="passInitial">?</div>
+        <div class="pass-name" id="passName">Имя игрока</div>
+        <p class="lede" style="margin-bottom:0;">Убедитесь, что остальные не смотрят на экран.</p>
+      </div>
+      <button class="btn btn-primary" id="revealRoleBtn" type="button" style="margin-top:18px;">Я готов — показать роль</button>
+    </section>
+
+    <!-- REVEAL: ROLE -->
+    <section class="screen" id="screen-role">
+      <div class="role-card">
+        <span class="role-tag normal" id="roleTag">Знаешь слово</span>
+        <div class="eyebrow" id="roleCategoryLabel">Категория</div>
+        <h2 class="category-name" id="roleCategoryName">Животные</h2>
+      </div>
+      <div class="grid" id="roleGrid"></div>
+      <div class="warn-box" id="chameleonWarn" style="display:none;">
+        Ты Хамелеон. Слушай подсказки остальных и постарайся угадать секретное слово, не выдав себя.
+      </div>
+      <button class="btn btn-secondary" id="hideRoleBtn" type="button" style="margin-top:16px;">Скрыть и передать дальше</button>
+    </section>
+
+    <!-- DISCUSSION / TIMER -->
+    <section class="screen" id="screen-discuss">
+      <div class="eyebrow">Все роли розданы</div>
+      <h2 class="heading">Круг подсказок</h2>
+      <p class="lede">По очереди вслух назовите одно слово-ассоциацию к секретному слову. Не называйте само слово. Хамелеон тоже говорит — стараясь не выделяться.</p>
+      <div class="timer-wrap">
+        <div class="timer-num" id="timerNum">90</div>
+        <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="timerToggleBtn" type="button">Пауза</button>
+        <button class="btn btn-primary" id="toVoteBtn" type="button">К обсуждению и голосованию</button>
+      </div>
+    </section>
+
+    <!-- VOTE -->
+    <section class="screen" id="screen-vote">
+      <div class="eyebrow">Голосование</div>
+      <h2 class="heading">Кто, по-вашему, Хамелеон?</h2>
+      <p class="lede">Обсудите вслух и вместе решите. Затем выберите игрока, на которого пало общее подозрение.</p>
+      <div class="vote-list" id="voteList"></div>
+      <button class="btn btn-ghost" id="noOneVoteBtn" type="button" style="margin-top:4px;">Хамелеона не нашли / не согласны</button>
+    </section>
+
+    <!-- CHAMELEON GUESS -->
+    <section class="screen" id="screen-guess">
+      <div class="eyebrow">Хамелеон пойман</div>
+      <h2 class="heading" id="caughtName">Имя вычислено</h2>
+      <p class="lede">Последний шанс: выбери слово, которое, как ты думаешь, было секретным.</p>
+      <div class="grid" id="guessGrid"></div>
+    </section>
+
+    <!-- ROUND RESULT -->
+    <section class="screen" id="screen-result">
+      <div class="result-banner" id="resultBanner">
+        <div class="headline" id="resultHeadline">Хамелеон пойман!</div>
+        <div class="detail" id="resultDetail">Подробности раунда</div>
+      </div>
+      <div class="field-label" style="margin-top:0;">Счёт</div>
+      <div class="score-list" id="scoreList"></div>
+      <button class="btn btn-primary" id="nextRoundBtn" type="button" style="margin-top:18px;">Следующий раунд</button>
+      <button class="btn btn-ghost" id="endGameBtn" type="button" style="display:block; margin:8px auto 0;">Закончить игру</button>
+    </section>
+
+    <!-- FINAL -->
+    <section class="screen" id="screen-final">
+      <div class="eyebrow">Игра окончена</div>
+      <h2 class="heading" id="finalWinnerLine">Победитель</h2>
+      <div class="score-list" id="finalScoreList" style="margin-top:16px;"></div>
+      <button class="btn btn-primary" id="playAgainBtn" type="button" style="margin-top:20px;">Играть снова</button>
+    </section>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- word bank ---------- */
+  var CATEGORIES = {
+    "Животные": ["Лев","Слон","Жираф","Пингвин","Кенгуру","Дельфин","Волк","Медведь","Орёл","Змея","Черепаха","Лиса","Заяц","Тигр","Крокодил","Панда"],
+    "Еда": ["Пицца","Суши","Борщ","Плов","Шашлык","Пельмени","Салат","Торт","Мороженое","Бургер","Паста","Блины","Окрошка","Шаурма","Оливье","Каша"],
+    "Профессии": ["Врач","Учитель","Пилот","Повар","Полицейский","Актёр","Программист","Строитель","Художник","Певец","Космонавт","Юрист","Механик","Фотограф","Парикмахер","Пожарный"],
+    "Города": ["Москва","Париж","Токио","Нью-Йорк","Рим","Лондон","Дубай","Барселона","Стамбул","Сочи","Казань","Санкт-Петербург","Берлин","Прага","Венеция","Амстердам"],
+    "Кино и сериалы": ["Матрица","Титаник","Аватар","Гарри Поттер","Игра престолов","Джокер","Форрест Гамп","Бойцовский клуб","Интерстеллар","Один дома","Друзья","Крёстный отец","Терминатор","Шрек","Тайна Коко","Начало"],
+    "Спорт": ["Футбол","Баскетбол","Теннис","Плавание","Бокс","Хоккей","Волейбол","Гольф","Бег","Йога","Шахматы","Сёрфинг","Дзюдо","Лыжи","Регби","Бадминтон"],
+    "Супергерои": ["Бэтмен","Супермен","Человек-паук","Тор","Халк","Флэш","Чудо-женщина","Дэдпул","Железный человек","Женщина-кошка","Капитан Америка","Сорвиголова","Росомаха","Профессор Икс","Чёрная пантера","Аквамен"],
+    "Космос": ["Марс","Луна","Комета","Метеорит","Галактика","Ракета","Спутник","Астронавт","Чёрная дыра","Сатурн","Юпитер","Телескоп","Скафандр","Орбита","Солнце","Туманность"],
+    "Школа": ["Учебник","Доска","Мел","Звонок","Перемена","Директор","Контрольная","Каникулы","Портфель","Линейка","Дневник","Столовая","Физкультура","Экзамен","Библиотека","Расписание"],
+    "Праздники": ["Новый год","День рождения","Хэллоуин","8 марта","Пасха","Свадьба","Выпускной","23 февраля","Масленица","День Победы","Рождество","Юбилей","Именины","Крестины","День святого Валентина","Первое сентября"]
+  };
+  var CATEGORY_NAMES = Object.keys(CATEGORIES);
+
+  /* ---------- state ---------- */
+  var state = {
+    players: [],          // [{name, score}]
+    rounds: 5,
+    discussTime: 90,
+    round: 0,
+    categoryChoice: "random",
+    currentCategory: null,
+    currentWords: [],
+    secretIndex: -1,
+    chameleonIndex: -1,
+    lastChameleon: -1,
+    revealOrder: [],
+    revealStep: 0,
+    timerId: null,
+    timeLeft: 90,
+    timerPaused: false,
+    accusedIndex: -1,      // -1 = no one accused
+    guessCorrect: null
+  };
+
+  /* ---------- helpers ---------- */
+  function $(id){ return document.getElementById(id); }
+  function showScreen(id){
+    var all = document.querySelectorAll(".screen");
+    for (var i=0;i<all.length;i++){ all[i].classList.remove("active"); }
+    $(id).classList.add("active");
+  }
+  function initials(name){
+    return (name || "?").trim().charAt(0).toUpperCase() || "?";
+  }
+  function randInt(n){ return Math.floor(Math.random()*n); }
+  function shuffle(arr){
+    var a = arr.slice();
+    for (var i=a.length-1;i>0;i--){
+      var j = randInt(i+1);
+      var tmp=a[i]; a[i]=a[j]; a[j]=tmp;
+    }
+    return a;
+  }
+
+  /* ---------- background canvas: soft chameleon-skin drift ---------- */
+  (function(){
+    var canvas = $("bg-canvas");
+    var ctx = canvas.getContext("2d");
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var spots = [];
+    var w, h, dpr;
+
+    function resize(){
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth; h = window.innerHeight;
+      canvas.width = w*dpr; canvas.height = h*dpr;
+      canvas.style.width = w+"px"; canvas.style.height = h+"px";
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    function makeSpots(){
+      spots = [];
+      var count = Math.max(10, Math.floor((w*h)/90000));
+      var palette = ["#7fbf6b","#e2934a","#3a5642"];
+      for (var i=0;i<count;i++){
+        spots.push({
+          x: Math.random()*w,
+          y: Math.random()*h,
+          r: 60 + Math.random()*160,
+          c: palette[randInt(palette.length)],
+          a: 0.02 + Math.random()*0.035,
+          dx: (Math.random()-0.5)*0.06,
+          dy: (Math.random()-0.5)*0.06
+        });
+      }
+    }
+    function draw(){
+      ctx.clearRect(0,0,w,h);
+      for (var i=0;i<spots.length;i++){
+        var s = spots[i];
+        var grad = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,s.r);
+        grad.addColorStop(0, hexToRgba(s.c, s.a));
+        grad.addColorStop(1, hexToRgba(s.c, 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+        ctx.fill();
+        if (!reduced){
+          s.x += s.dx; s.y += s.dy;
+          if (s.x < -s.r) s.x = w+s.r;
+          if (s.x > w+s.r) s.x = -s.r;
+          if (s.y < -s.r) s.y = h+s.r;
+          if (s.y > h+s.r) s.y = -s.r;
+        }
+      }
+    }
+    function hexToRgba(hex, a){
+      var r = parseInt(hex.slice(1,3),16);
+      var g = parseInt(hex.slice(3,5),16);
+      var b = parseInt(hex.slice(5,7),16);
+      return "rgba("+r+","+g+","+b+","+a+")";
+    }
+    function loop(){
+      draw();
+      if (!reduced) requestAnimationFrame(loop);
+    }
+    window.addEventListener("resize", function(){ resize(); makeSpots(); if(reduced) draw(); });
+    resize(); makeSpots(); loop();
+  })();
+
+  /* ---------- rules modal ---------- */
+  $("rulesBtn").addEventListener("click", function(){ $("modalOverlay").classList.add("active"); });
+  $("closeRules").addEventListener("click", function(){ $("modalOverlay").classList.remove("active"); });
+  $("modalOverlay").addEventListener("click", function(e){
+    if (e.target === $("modalOverlay")) $("modalOverlay").classList.remove("active");
+  });
+
+  /* ---------- setup screen: players ---------- */
+  function renderPlayers(){
+    var wrap = $("playersList");
+    wrap.innerHTML = "";
+    state.players.forEach(function(p, idx){
+      var row = document.createElement("div");
+      row.className = "player-row";
+      row.innerHTML =
+        '<div class="avatar">'+initials(p.name)+'</div>' +
+        '<input type="text" maxlength="18" placeholder="Игрок '+(idx+1)+'" value="'+escapeHtml(p.name)+'">' +
+        (state.players.length > 3 ? '<button type="button" class="remove-btn" aria-label="Удалить">×</button>' : '');
+      var input = row.querySelector("input");
+      input.addEventListener("input", function(){
+        state.players[idx].name = input.value;
+        row.querySelector(".avatar").textContent = initials(input.value);
+      });
+      var rm = row.querySelector(".remove-btn");
+      if (rm){
+        rm.addEventListener("click", function(){
+          state.players.splice(idx,1);
+          renderPlayers();
+        });
+      }
+      wrap.appendChild(row);
+    });
+    $("addPlayerBtn").disabled = state.players.length >= 8;
+  }
+  function escapeHtml(s){
+    return (s||"").replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  state.players = [{name:"",score:0},{name:"",score:0},{name:"",score:0}];
+  renderPlayers();
+
+  $("addPlayerBtn").addEventListener("click", function(){
+    if (state.players.length >= 8) return;
+    state.players.push({name:"", score:0});
+    renderPlayers();
+  });
+
+  /* category select */
+  var catSelect = $("categorySelect");
+  var optRandom = document.createElement("option");
+  optRandom.value = "random";
+  optRandom.textContent = "Случайная категория";
+  catSelect.appendChild(optRandom);
+  CATEGORY_NAMES.forEach(function(name){
+    var o = document.createElement("option");
+    o.value = name; o.textContent = name;
+    catSelect.appendChild(o);
+  });
+  catSelect.addEventListener("change", function(){ state.categoryChoice = catSelect.value; });
+
+  /* rounds stepper */
+  function updateRoundsUI(){
+    $("roundsValue").textContent = state.rounds;
+    $("roundsLabel").textContent = state.rounds + (state.rounds===1 ? " раунд" : (state.rounds<5 ? " раунда" : " раундов"));
+  }
+  $("roundsMinus").addEventListener("click", function(){ state.rounds = Math.max(1, state.rounds-1); updateRoundsUI(); });
+  $("roundsPlus").addEventListener("click", function(){ state.rounds = Math.min(20, state.rounds+1); updateRoundsUI(); });
+  updateRoundsUI();
+
+  /* timer stepper */
+  function updateTimeUI(){
+    $("timeValue").textContent = state.discussTime;
+    $("timeLabel").textContent = state.discussTime + " секунд";
+  }
+  $("timeMinus").addEventListener("click", function(){ state.discussTime = Math.max(30, state.discussTime-15); updateTimeUI(); });
+  $("timePlus").addEventListener("click", function(){ state.discussTime = Math.min(240, state.discussTime+15); updateTimeUI(); });
+  updateTimeUI();
+
+  /* start game */
+  $("startGameBtn").addEventListener("click", function(){
+    var names = state.players.map(function(p,i){ return (p.name && p.name.trim()) ? p.name.trim() : ("Игрок "+(i+1)); });
+    state.players.forEach(function(p,i){ p.name = names[i]; p.score = 0; });
+
+    if (state.players.length < 3){
+      $("playersError").textContent = "Нужно минимум 3 игрока.";
+      return;
+    }
+    $("playersError").textContent = "";
+    state.round = 0;
+    state.lastChameleon = -1;
+    startRound();
+  });
+
+  /* ---------- round lifecycle ---------- */
+  function pickCategory(){
+    if (state.categoryChoice === "random"){
+      state.currentCategory = CATEGORY_NAMES[randInt(CATEGORY_NAMES.length)];
+    } else {
+      state.currentCategory = state.categoryChoice;
+    }
+    state.currentWords = CATEGORIES[state.currentCategory];
+  }
+
+  function startRound(){
+    state.round += 1;
+    pickCategory();
+    state.secretIndex = randInt(state.currentWords.length);
+
+    var n = state.players.length;
+    var chIdx;
+    if (n <= 3){
+      chIdx = randInt(n);
+    } else {
+      do { chIdx = randInt(n); } while (chIdx === state.lastChameleon);
+    }
+    state.chameleonIndex = chIdx;
+    state.lastChameleon = chIdx;
+
+    state.revealOrder = shuffle(state.players.map(function(_,i){ return i; }));
+    state.revealStep = 0;
+    state.accusedIndex = -1;
+    state.guessCorrect = null;
+
+    $("roundOfLabel").textContent = "Раунд " + state.round + " из " + state.rounds;
+    showScreen("screen-round-intro");
+  }
+
+  $("reshuffleCategoryBtn").addEventListener("click", function(){
+    pickCategory();
+    state.secretIndex = randInt(state.currentWords.length);
+  });
+
+  $("beginRevealBtn").addEventListener("click", function(){
+    state.revealStep = 0;
+    showPassScreen();
+  });
+
+  function showPassScreen(){
+    var pIdx = state.revealOrder[state.revealStep];
+    var player = state.players[pIdx];
+    $("passName").textContent = player.name;
+    $("passInitial").textContent = initials(player.name);
+    showScreen("screen-pass");
+  }
+
+  $("revealRoleBtn").addEventListener("click", function(){
+    var pIdx = state.revealOrder[state.revealStep];
+    var isChameleon = (pIdx === state.chameleonIndex);
+
+    $("roleCategoryName").textContent = state.currentCategory;
+    var tag = $("roleTag");
+    if (isChameleon){
+      tag.textContent = "Ты Хамелеон";
+      tag.className = "role-tag chameleon";
+      $("chameleonWarn").style.display = "block";
+    } else {
+      tag.textContent = "Твоё слово в сетке";
+      tag.className = "role-tag normal";
+      $("chameleonWarn").style.display = "none";
+    }
+
+    var grid = $("roleGrid");
+    grid.innerHTML = "";
+    state.currentWords.forEach(function(w, i){
+      var cell = document.createElement("div");
+      cell.className = "cell" + ((!isChameleon && i===state.secretIndex) ? " secret" : "");
+      cell.textContent = w;
+      grid.appendChild(cell);
+    });
+
+    showScreen("screen-role");
+  });
+
+  $("hideRoleBtn").addEventListener("click", function(){
+    state.revealStep += 1;
+    if (state.revealStep < state.revealOrder.length){
+      showPassScreen();
+    } else {
+      state.timeLeft = state.discussTime;
+      state.timerPaused = false;
+      $("timerToggleBtn").textContent = "Пауза";
+      updateTimerUI();
+      showScreen("screen-discuss");
+    }
+  });
+
+  /* ---------- discussion timer ---------- */
+  function updateTimerUI(){
+    $("timerNum").textContent = state.timeLeft;
+    var pct = Math.max(0, (state.timeLeft / state.discussTime) * 100);
+    $("timerFill").style.width = pct + "%";
+    var low = state.timeLeft <= 10;
+    $("timerNum").classList.toggle("low", low);
+    $("timerFill").classList.toggle("low", low);
+  }
+  function tick(){
+    if (state.timerPaused) return;
+    state.timeLeft -= 1;
+    if (state.timeLeft <= 0){
+      state.timeLeft = 0;
+      updateTimerUI();
+      clearInterval(state.timerId);
+      return;
+    }
+    updateTimerUI();
+  }
+  function startTimerLoop(){
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = setInterval(tick, 1000);
+  }
+
+  var discussScreen = $("screen-discuss");
+  var discussObserver = new MutationObserver(function(){
+    if (discussScreen.classList.contains("active")){
+      startTimerLoop();
+    } else {
+      if (state.timerId) clearInterval(state.timerId);
+    }
+  });
+  discussObserver.observe(discussScreen, { attributes:true, attributeFilter:["class"] });
+
+  $("timerToggleBtn").addEventListener("click", function(){
+    state.timerPaused = !state.timerPaused;
+    $("timerToggleBtn").textContent = state.timerPaused ? "Продолжить" : "Пауза";
+  });
+
+  $("toVoteBtn").addEventListener("click", function(){
+    if (state.timerId) clearInterval(state.timerId);
+    renderVoteList();
+    showScreen("screen-vote");
+  });
+
+  /* ---------- voting ---------- */
+  function renderVoteList(){
+    var wrap = $("voteList");
+    wrap.innerHTML = "";
+    state.players.forEach(function(p, idx){
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "vote-item";
+      item.innerHTML = '<div class="avatar">'+initials(p.name)+'</div><span>'+escapeHtml(p.name)+'</span>';
+      item.addEventListener("click", function(){
+        state.accusedIndex = idx;
+        resolveVote();
+      });
+      wrap.appendChild(item);
+    });
+  }
+
+  $("noOneVoteBtn").addEventListener("click", function(){
+    state.accusedIndex = -1;
+    resolveVote();
+  });
+
+  function resolveVote(){
+    var caught = (state.accusedIndex === state.chameleonIndex && state.accusedIndex !== -1);
+    if (caught){
+      $("caughtName").textContent = state.players[state.chameleonIndex].name + " — последний шанс";
+      renderGuessGrid();
+      showScreen("screen-guess");
+    } else {
+      state.guessCorrect = null;
+      applyRoundScoring(false, null);
+      showResultScreen();
+    }
+  }
+
+  function renderGuessGrid(){
+    var grid = $("guessGrid");
+    grid.innerHTML = "";
+    state.currentWords.forEach(function(w, i){
+      var cell = document.createElement("div");
+      cell.className = "cell pickable";
+      cell.textContent = w;
+      cell.addEventListener("click", function(){
+        var correct = (i === state.secretIndex);
+        applyRoundScoring(true, correct);
+        showResultScreen();
+      });
+      grid.appendChild(cell);
+    });
+  }
+
+  /* ---------- scoring ---------- */
+  function applyRoundScoring(wasCaught, guessedRight){
+    if (!wasCaught){
+      state.players[state.chameleonIndex].score += 2;
+      $("resultBanner").className = "result-banner lose";
+      $("resultHeadline").textContent = "Хамелеон выжил!";
+      $("resultDetail").textContent = state.players[state.chameleonIndex].name + " остался незамеченным и получает 2 очка. Секретным словом было: «" + state.currentWords[state.secretIndex] + "».";
+    } else if (guessedRight){
+      state.players[state.chameleonIndex].score += 2;
+      $("resultBanner").className = "result-banner lose";
+      $("resultHeadline").textContent = "Хамелеон вычислен, но угадал слово!";
+      $("resultDetail").textContent = state.players[state.chameleonIndex].name + " верно назвал(а) «" + state.currentWords[state.secretIndex] + "» и забирает 2 очка себе.";
+    } else {
+      state.players.forEach(function(p, idx){
+        if (idx !== state.chameleonIndex) p.score += 1;
+      });
+      $("resultBanner").className = "result-banner win";
+      $("resultHeadline").textContent = "Хамелеон пойман и не угадал слово!";
+      $("resultDetail").textContent = "Все, кроме " + state.players[state.chameleonIndex].name + ", получают по 1 очку. Секретным словом было: «" + state.currentWords[state.secretIndex] + "».";
+    }
+  }
+  function showResultScreen(){
+    renderScoreList("scoreList");
+    $("nextRoundBtn").style.display = (state.round < state.rounds) ? "flex" : "none";
+    $("endGameBtn").textContent = (state.round < state.rounds) ? "Закончить игру" : "Посмотреть итог";
+    showScreen("screen-result");
+  }
+
+  function renderScoreList(elId){
+    var wrap = $(elId);
+    wrap.innerHTML = "";
+    var maxScore = Math.max.apply(null, state.players.map(function(p){ return p.score; }));
+    var ranked = state.players.slice().sort(function(a,b){ return b.score - a.score; });
+    ranked.forEach(function(p){
+      var item = document.createElement("div");
+      item.className = "score-item" + (p.score === maxScore && maxScore > 0 ? " leader" : "");
+      item.innerHTML = '<div class="avatar" style="width:26px;height:26px;border-radius:50%;background:var(--line-700);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:var(--moss-300);font-family:var(--font-display);">'+initials(p.name)+'</div>' +
+        '<span class="name">'+escapeHtml(p.name)+'</span>' +
+        '<span class="pts">'+p.score+'</span>';
+      wrap.appendChild(item);
+    });
+  }
+
+  $("nextRoundBtn").addEventListener("click", function(){ startRound(); });
+
+  $("endGameBtn").addEventListener("click", function(){ showFinal(); });
+
+  function showFinal(){
+    var ranked = state.players.slice().sort(function(a,b){ return b.score - a.score; });
+    var top = ranked[0];
+    var tie = ranked.length > 1 && ranked[1].score === top.score;
+    $("finalWinnerLine").textContent = tie ? "Ничья на вершине!" : (top.name + " побеждает!");
+    renderScoreList("finalScoreList");
+    showScreen("screen-final");
+  }
+
+  $("playAgainBtn").addEventListener("click", function(){
+    state.players.forEach(function(p){ p.score = 0; });
+    renderPlayers();
+    showScreen("screen-setup");
+  });
+
+})();
+</script>
+</body>
+</html>
