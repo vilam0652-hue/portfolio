@@ -1,2 +1,4 @@
 _tmp/
 __pycache__/
+*.db
+*.db-*

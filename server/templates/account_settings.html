@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Настройки{% endblock %}
+{% block body %}<div class="page narrow"><h1>Настройки</h1>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="profile"><p class="muted" style="margin:0">Email: {{ me.email }}</p>
+<label for="name">Имя</label><input id="name" type="text" name="name" value="{{ me.name }}" required maxlength="60">
+<label for="contact">Контакт</label><input id="contact" type="text" name="contact" value="{{ me.contact }}" maxlength="120">
+<div class="row"><button class="b1">Сохранить</button></div></form>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="password"><h3 style="margin:0">Сменить пароль</h3>
+<label for="old">Старый пароль</label><input id="old" type="password" name="old" required autocomplete="current-password">
+<label for="new">Новый пароль</label><input id="new" type="password" name="new" required minlength="8" autocomplete="new-password">
+<div class="row"><button class="b1">Сменить</button></div></form></div>{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Админка: цены{% endblock %}
+{% block body %}<div class="page">{% set active='prices' %}{% include "admin/_nav.html" %}<h1>Услуги и цены</h1><p class="sub">Всё, что здесь сохранишь, сразу появится в разделе «Услуги и цены» на главной и в форме заказа.</p>
+<form method="post" id="pf"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="data" id="data">
+<div class="card"><label style="display:flex;gap:10px;align-items:center;margin:0"><input type="checkbox" name="accepting" value="1"{% if accepting %} checked{% endif %} style="width:20px;height:20px"> Принимаю заказы</label>
+<label for="price_intro">Текст над ценами</label><textarea id="price_intro" name="price_intro" maxlength="500" style="min-height:70px">{{ price_intro }}</textarea>
+<label for="fix_note">Правки</label><input id="fix_note" type="text" name="fix_note" value="{{ fix_note }}" maxlength="500"></div>
+<div id="cats"></div><div class="row" style="margin-bottom:24px"><button type="button" class="b2" id="addcat" style="border:1px solid var(--line)">+ Добавить услугу</button><button class="b1">Сохранить всё</button></div></form></div>
+<template id="tcat"><div class="card cat"><div class="row" style="margin:0;justify-content:space-between"><b>Услуга</b><span><button type="button" class="b3 up" style="padding:6px 10px" aria-label="Выше">↑</button> <button type="button" class="b3 down" style="padding:6px 10px" aria-label="Ниже">↓</button> <button type="button" class="b3 delcat" style="padding:6px 10px">Удалить</button></span></div>
+<label>Название</label><input type="text" class="title" maxlength="100"><label>Описание</label><input type="text" class="note" maxlength="300">
+<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="visible" style="width:20px;height:20px"> Показывать на сайте</label>
+<div class="items"></div><div class="row"><button type="button" class="b2 additem" style="border:1px solid var(--line)">+ Строка с ценой</button></div></div></template>
+<template id="titem"><div class="row item" style="margin-top:10px"><input type="text" class="name" placeholder="что" maxlength="150" style="flex:2;min-width:160px"><input type="text" class="price" placeholder="цена" maxlength="40" style="flex:1;min-width:100px"><button type="button" class="b3 del" style="padding:8px 12px" aria-label="Удалить строку">✕</button></div></template>{% endblock %}
+{% block scripts %}<script>
+var D={{ prices|tojson }},box=document.getElementById("cats");
+function addItem(c,it){var n=document.getElementById("titem").content.firstElementChild.cloneNode(true);n.querySelector(".name").value=it.name||"";n.querySelector(".price").value=it.price||"";n.querySelector(".del").onclick=function(){n.remove()};c.querySelector(".items").appendChild(n)}
+function addCat(c){var n=document.getElementById("tcat").content.firstElementChild.cloneNode(true);n.querySelector(".title").value=c.title||"";n.querySelector(".note").value=c.note||"";n.querySelector(".visible").checked=c.visible!==0;(c.items||[]).forEach(function(i){addItem(n,i)});
+n.querySelector(".additem").onclick=function(){addItem(n,{})};n.querySelector(".delcat").onclick=function(){if(confirm("Удалить услугу целиком?"))n.remove()};
+n.querySelector(".up").onclick=function(){if(n.previousElementSibling)box.insertBefore(n,n.previousElementSibling)};n.querySelector(".down").onclick=function(){if(n.nextElementSibling)box.insertBefore(n.nextElementSibling,n)};box.appendChild(n)}
+D.forEach(addCat);document.getElementById("addcat").onclick=function(){addCat({items:[{}]})};
+document.getElementById("pf").onsubmit=function(){document.getElementById("data").value=JSON.stringify([].map.call(box.children,function(c){return{title:c.querySelector(".title").value,note:c.querySelector(".note").value,visible:c.querySelector(".visible").checked,items:[].map.call(c.querySelectorAll(".item"),function(i){return{name:i.querySelector(".name").value,price:i.querySelector(".price").value}})}}))};
+</script>{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Новый заказ{% endblock %}
+{% block body %}<div class="page"><h1>Новый заказ</h1>
+{% if not accepting %}<p class="flash err">Сейчас заказы не принимаются. Загляни позже.</p>{% endif %}
+<p class="sub">Опиши, что нужно. Я отвечу в этом заказе: назову цену и срок. Оплата только после того, как тебе понравится черновик.</p>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label for="category">Что сделать</label><select id="category" name="category" required><option value="">Выбери…</option>{% for c in prices %}<option{% if form.category == c.title %} selected{% endif %}>{{ c.title }}</option>{% endfor %}<option{% if form.category == 'Другое' %} selected{% endif %}>Другое</option></select>
+<label for="item">Вариант <small>— необязательно</small></label><select id="item" name="item"><option value="">Пока не знаю</option></select>
+<label for="idea">Идея</label><textarea id="idea" name="idea" required minlength="10" maxlength="4000" placeholder="Про что ролик или игра, какой длины, к какому сроку, есть ли пример, который нравится">{{ form.idea }}</textarea>
+<label for="contact">Как с тобой связаться <small>— если удобнее не только здесь</small></label><input id="contact" type="text" name="contact" value="{{ form.contact }}" maxlength="120">
+<div class="row"><button class="b1"{% if not accepting and not me.is_admin %} disabled{% endif %}>Отправить заказ</button></div></form></div>{% endblock %}
+{% block scripts %}<script>
+var P={{ prices|tojson }};var cat=document.getElementById("category"),it=document.getElementById("item"),pre={{ (form.item or '')|tojson }};
+function fill(){it.length=1;P.forEach(function(c){if(c.title===cat.value)c.items.forEach(function(i){var o=new Option(i.name+" — "+i.price,i.name);if(i.name===pre)o.selected=true;it.add(o)})})}
+cat.addEventListener("change",function(){pre="";fill()});fill();
+</script>{% endblock %}

@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block title %}Ошибка{% endblock %}
+{% block body %}<div class="page narrow"><h1>{{ {404:'Не найдено',403:'Нет доступа',400:'Ошибка'}.get(e.code, 'Ошибка') }}</h1><p class="sub">{% if e.code == 400 %}{{ e.description }}{% elif e.code == 403 %}Эта страница только для администратора.{% else %}Такой страницы нет.{% endif %}</p><p><a href="/">На главную</a></p></div>{% endblock %}

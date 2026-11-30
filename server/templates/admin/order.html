@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Админка: заказ №{{ o.id }}{% endblock %}
+{% block body %}<div class="page">{% set active='orders' %}{% include "admin/_nav.html" %}<h1>Заказ №{{ o.id }}</h1>
+<div class="card"><p style="margin:0"><span class="st st-{{ o.status }}">{{ STATUSES[o.status] }}</span></p><h3 style="margin:14px 0 8px">{{ o.category }}{% if o.item %}, {{ o.item }}{% endif %}</h3><p class="idea" style="margin:0">{{ o.idea }}</p>
+<div class="meta"><div><b>Клиент</b>{{ o.uname }}</div><div><b>Email</b>{{ o.uemail }}</div><div><b>Связь</b>{{ o.contact or o.ucontact or '—' }}</div><div><b>Создан</b>{{ fmt_time(o.created) }}</div></div></div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><h3 style="margin:0">Управление</h3>
+<label for="status">Статус <small>— клиент увидит смену статуса в переписке</small></label><select id="status" name="status">{% for k, v in STATUSES.items() %}<option value="{{ k }}"{% if o.status==k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+<label for="price">Цена <small>— видна клиенту</small></label><input id="price" type="text" name="price" value="{{ o.price }}" maxlength="60" placeholder="например, 400 ₽">
+<label for="deadline">Срок <small>— виден клиенту</small></label><input id="deadline" type="text" name="deadline" value="{{ o.deadline }}" maxlength="60" placeholder="например, до 5 декабря">
+<label for="admin_note">Заметка для себя <small>— клиент не видит</small></label><textarea id="admin_note" name="admin_note" maxlength="3000" style="min-height:80px">{{ o.admin_note }}</textarea>
+<div class="row"><button class="b1">Сохранить</button></div></form>
+{% include "_chat.html" %}
+<form method="post" onsubmit="return confirm('Удалить заказ №{{ o.id }} насовсем вместе с перепиской?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="b3">Удалить заказ</button></form></div>{% endblock %}

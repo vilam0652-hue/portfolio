@@ -1,0 +1,1 @@
+<nav class="adminnav" aria-label="Админка"><a href="{{ url_for('admin_orders') }}"{% if active=='orders' %} class="on"{% endif %}>Заказы</a><a href="{{ url_for('admin_prices') }}"{% if active=='prices' %} class="on"{% endif %}>Услуги и цены</a><a href="{{ url_for('admin_users') }}"{% if active=='users' %} class="on"{% endif %}>Клиенты</a><a href="/">Сайт</a></nav>

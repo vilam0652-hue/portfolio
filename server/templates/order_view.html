@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Заказ №{{ o.id }}{% endblock %}
+{% block body %}<div class="page"><p><a href="{{ url_for('account') }}">← Мои заказы</a></p><h1>Заказ №{{ o.id }}</h1>
+<div class="card"><p style="margin:0"><span class="st st-{{ o.status }}">{{ STATUSES[o.status] }}</span></p><h3 style="margin:14px 0 8px">{{ o.category }}{% if o.item %}, {{ o.item }}{% endif %}</h3><p class="idea" style="margin:0">{{ o.idea }}</p>
+<div class="meta"><div><b>Цена</b>{{ o.price or 'назову после обсуждения' }}</div><div><b>Срок</b>{{ o.deadline or '—' }}</div><div><b>Создан</b>{{ fmt_time(o.created) }}</div></div>
+{% if o.status in ('new','talk') %}<form method="post" class="row" onsubmit="return confirm('Отменить заказ?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel"><button class="b3">Отменить заказ</button></form>{% endif %}</div>
+{% include "_chat.html" %}</div>{% endblock %}

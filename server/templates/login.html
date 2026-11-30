@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Вход{% endblock %}
+{% block body %}<div class="page narrow"><h1>Вход</h1><form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+<label for="email">Email</label><input id="email" type="email" name="email" value="{{ email }}" required autocomplete="email" autofocus>
+<label for="password">Пароль</label><input id="password" type="password" name="password" required autocomplete="current-password">
+<div class="row"><button class="b1">Войти</button><a href="{{ url_for('register', next=request.args.get('next')) }}">Нет аккаунта? Регистрация</a></div></form>
+<p class="muted">Забыл пароль? Напиши в комментариях на канале — я сброшу его вручную.</p></div>{% endblock %}
