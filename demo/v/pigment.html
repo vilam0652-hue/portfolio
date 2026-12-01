@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пигмент, краски</title><meta name="description" content="Концепт сайта магазина красок: настоящая жидкая краска прямо на странице.">
+<link rel="stylesheet" href="font/dela.css"><link rel="stylesheet" href="font/golos.css"><link rel="icon" href="data:,">
+<style>
+:root{--ink:#16121f}*{box-sizing:border-box}html{background:#fff}body{margin:0;color:var(--ink);font:400 18px/1.5 "Golos Text",sans-serif;overflow-x:hidden}
+.st{position:relative;height:100svh;min-height:560px;overflow:hidden;touch-action:pan-y}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+header,.hero,.tools{position:absolute;z-index:2;pointer-events:none}header a,.tools button{pointer-events:auto}
+header{top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:20px clamp(18px,4vw,52px)}
+.logo{background:#fff;padding:12px 18px;border-radius:99px;margin-left:-4px;font:400 19px/1 "Dela Gothic One";color:inherit;text-decoration:none}.buy{background:var(--ink);color:#fff;padding:12px 20px;border-radius:99px;text-decoration:none;font-weight:600}.buy:hover{background:#43365f}
+.hero{left:clamp(18px,4vw,52px);top:50%;transform:translateY(-54%);right:18px;transition:opacity .6s}.hero.off{opacity:0}
+h1{font:400 clamp(46px,12.2vw,220px)/.92 "Dela Gothic One";margin:0;letter-spacing:-.035em}
+.hero p{font-size:clamp(17px,1.7vw,23px);max-width:24em;margin:22px 0 0;font-weight:500}
+.tools{left:clamp(18px,4vw,52px);right:18px;bottom:26px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tools button{width:54px;height:54px;border-radius:50%;border:4px solid #fff;background:var(--c);cursor:pointer;box-shadow:0 2px 12px #0003;padding:0;transition:transform .2s}
+.tools button[aria-pressed=true]{transform:scale(1.22);border-color:var(--ink)}.tools button.tx{width:auto;border-radius:99px;padding:0 20px;background:#fff;font:600 16px "Golos Text";color:var(--ink)}
+a:focus-visible,button:focus-visible{outline:3px solid #0a5cff;outline-offset:3px}
+#jars{padding:96px clamp(18px,4vw,52px) 60px;max-width:1500px;margin:auto}h2{font:400 clamp(32px,5.4vw,84px)/1 "Dela Gothic One";letter-spacing:-.03em;margin:0 0 18px;max-width:13em}
+#jars>p{max-width:34em;margin:0 0 46px;color:#4b4459}
+.mix{display:grid;grid-template-columns:repeat(2,1fr) 1.5fr;border-radius:34px;overflow:hidden;min-height:440px}
+.mix>div{padding:26px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;transition:background .25s}.mix b{font:400 clamp(20px,2.3vw,34px)/1.05 "Dela Gothic One";text-shadow:0 1px 10px #0006}
+.sw{display:flex;gap:10px;flex-wrap:wrap}.sw button{width:46px;height:46px;border-radius:50%;border:3px solid #fff;background:var(--c);cursor:pointer;padding:0}.sw button[aria-pressed=true]{box-shadow:0 0 0 4px var(--ink)}
+.mix label{display:block;font-weight:500;text-shadow:0 1px 8px #0007}input[type=range]{width:100%;height:34px;accent-color:#fff;margin-top:8px}
+footer{padding:26px clamp(18px,4vw,52px) 34px;font-size:14px;color:#5b5468}
+@media(max-width:760px){.hero{top:38%}.tools{gap:8px}.hero{background:#ffffffd9;padding:16px 18px;border-radius:18px;right:auto;left:14px;max-width:calc(100vw - 28px)}.tools button{width:42px;height:42px}.mix{grid-template-columns:1fr 1fr;min-height:0}.mix>div{min-height:270px;padding:18px}.mix>div:last-child{grid-column:1/-1}.sw button{width:38px;height:38px}}
+</style></head><body>
+<div class="st"><canvas id="c" aria-label="Жидкая краска. Проведи мышкой или пальцем"></canvas>
+<header><a class="logo" href="#">Пигмент</a><a class="buy" href="#jars">Смешать свой цвет</a></header>
+<div class="hero"><h1>Проведи<br>по экрану</h1><p>Это живая краска. Она течёт, закручивается и смешивается, как в банке.</p></div>
+<div class="tools" id="tools" role="group" aria-label="Цвет краски"></div></div>
+<section id="jars"><h2>Смешай цвет, которого нет в магазине</h2><p>Выбери две краски и сдвинь бегунок. Цвета смешиваются как настоящие: жёлтый с синим дают зелёный, а не серый.</p>
+<div class="mix"><div id="A"><b></b><div class="sw"></div></div><div id="B"><b></b><div class="sw"></div></div><div id="M"><b></b><label>Сколько второй краски<input id="k" type="range" min="0" max="100" value="50"></label></div></div></section>
+<footer>Концепт сайта, магазин выдуманный. Сделал Вильям.</footer>
+<script>
+'use strict';
+const COL=[['Ультрамарин','#1b2be0'],['Малина','#e3074f'],['Лимон','#ffd400'],['Изумруд','#00966b'],['Апельсин','#ff5a00'],['Сирень','#8a2be2']];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+// краска вычитает свет: храним поглощение, белый фон = ноль
+const absorb=h=>hex(h).map(v=>-Math.log(Math.max(.012,Math.pow(v,2.2))));
+let pick=0,auto=true;const tools=document.getElementById('tools');
+COL.forEach(([n,c],i)=>{const b=document.createElement('button');b.style.setProperty('--c',c);b.setAttribute('aria-label',n);b.setAttribute('aria-pressed',i===0);b.onclick=()=>{pick=i;auto=false;[...tools.children].forEach((e,j)=>e.setAttribute('aria-pressed',j===i))};tools.append(b)});
+const clr=document.createElement('button');clr.className='tx';clr.textContent='Чистый лист';tools.append(clr);
+// ---- жидкость
+const cv=document.getElementById('c'),gl=cv.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+if(!gl||!gl.getExtension('EXT_color_buffer_float')){cv.style.background='conic-gradient(from 40deg at 60% 40%,#ffd400,#ff5a00,#e3074f,#8a2be2,#1b2be0,#00966b,#ffd400)'}else{
+gl.getExtension('OES_texture_float_linear');
+const V=`#version 300 es
+in vec2 p;out vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const mk=f=>{const c=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};const P=gl.createProgram();gl.attachShader(P,c(gl.VERTEX_SHADER,V));gl.attachShader(P,c(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;precision highp sampler2D;in vec2 u;out vec4 o;'+f));gl.bindAttribLocation(P,0,'p');gl.linkProgram(P);const U={};for(let i=0,n=gl.getProgramParameter(P,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(P,i).name;U[a]=gl.getUniformLocation(P,a)}return{P,U}};
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const N='vec2 L=u-vec2(t.x,0),R=u+vec2(t.x,0),B=u-vec2(0,t.y),T=u+vec2(0,t.y);';
+const S={adv:mk('uniform sampler2D v,s;uniform vec2 t;uniform float dt,k;void main(){vec2 c=u-dt*texture(v,u).xy*t;o=texture(s,c)/(1.+k*dt);}'),
+ spl:mk('uniform sampler2D s;uniform vec2 a,b;uniform float r,as;uniform vec3 c;void main(){vec2 q=vec2(u.x*as,u.y),A=vec2(a.x*as,a.y),B=vec2(b.x*as,b.y);vec2 d=B-A;float h=clamp(dot(q-A,d)/max(dot(d,d),1e-7),0.,1.);vec2 w=q-A-d*h;o=texture(s,u)+vec4(c*exp(-dot(w,w)/r),0.);}'),
+ cur:mk('uniform sampler2D v;uniform vec2 t;void main(){'+N+'o=vec4(texture(v,R).y-texture(v,L).y-texture(v,T).x+texture(v,B).x);}'),
+ vor:mk('uniform sampler2D v,w;uniform vec2 t;uniform float dt;void main(){'+N+'float l=texture(w,L).x,r=texture(w,R).x,b=texture(w,B).x,e=texture(w,T).x,c=texture(w,u).x;vec2 f=.5*vec2(abs(e)-abs(b),abs(r)-abs(l));f/=length(f)+1e-4;f*=4.5*c*vec2(1,-1);o=vec4(clamp(texture(v,u).xy+f*dt,-1200.,1200.),0,0);}'),
+ div:mk('uniform sampler2D v;uniform vec2 t;void main(){'+N+'float l=texture(v,L).x,r=texture(v,R).x,b=texture(v,B).y,e=texture(v,T).y;vec2 c=texture(v,u).xy;if(L.x<0.)l=-c.x;if(R.x>1.)r=-c.x;if(B.y<0.)b=-c.y;if(T.y>1.)e=-c.y;o=vec4(.5*(r-l+e-b));}'),
+ prs:mk('uniform sampler2D p0,d;uniform vec2 t;void main(){'+N+'o=vec4((texture(p0,L).x+texture(p0,R).x+texture(p0,B).x+texture(p0,T).x-texture(d,u).x)*.25);}'),
+ grd:mk('uniform sampler2D p0,v;uniform vec2 t;void main(){'+N+'o=vec4(texture(v,u).xy-.5*2.*.5*vec2(texture(p0,R).x-texture(p0,L).x,texture(p0,T).x-texture(p0,B).x),0,0);}'),
+ out:mk(`uniform sampler2D s;uniform vec2 t;void main(){vec3 d=texture(s,u).rgb;float c=dot(d,vec3(.333));d*=min(1.,2.3/max(c,.001));c=min(c,2.3);
+ float gx=dot(texture(s,u+vec2(t.x,0)).rgb-texture(s,u-vec2(t.x,0)).rgb,vec3(.333)),gy=dot(texture(s,u+vec2(0,t.y)).rgb-texture(s,u-vec2(0,t.y)).rgb,vec3(.333));
+ vec3 n=normalize(vec3(-gx*1.6,-gy*1.6,1.)),l=normalize(vec3(-.4,.65,.75));float th=1.-exp(-c*1.2);
+ vec3 k=exp(-d*(1.+.35*(1.-dot(n,l))));k*=mix(1.,.72+.36*dot(n,l)/.75,th);k+=pow(max(dot(reflect(-l,n),vec3(0,0,1)),0.),42.)*.75*th*smoothstep(.012,.09,length(vec2(gx,gy)));
+ o=vec4(pow(clamp(k,0.,1.),vec3(1./2.2)),1.);}`)};
+let VW,VH,DW,DH,vel,dye,prs,div,cur;
+const tgt=(w,h,f)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);const b=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,b);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return{t,b,w,h}};
+const dbl=(w,h)=>({a:tgt(w,h),z:tgt(w,h),sw(){[this.a,this.z]=[this.z,this.a]}});
+const use=(s,o,tex={},f={})=>{gl.useProgram(s.P);let i=0;for(const k in tex){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[k].t);gl.uniform1i(s.U[k],i++)}for(const k in f){const v=f[k];typeof v==='number'?gl.uniform1f(s.U[k],v):v.length===2?gl.uniform2fv(s.U[k],v):gl.uniform3fv(s.U[k],v)}gl.bindFramebuffer(gl.FRAMEBUFFER,o?o.b:null);gl.viewport(0,0,o?o.w:cv.width,o?o.h:cv.height);gl.drawArrays(gl.TRIANGLES,0,3)};
+function init(){const r=cv.getBoundingClientRect(),pr=Math.min(devicePixelRatio,1.5);const k=Math.min(1,1500/(r.width*pr));cv.width=r.width*pr*k;cv.height=r.height*pr*k;const as=cv.width/cv.height,q=a=>as>1?[Math.round(a*as),a]:[a,Math.round(a/as)];[VW,VH]=q(128);[DW,DH]=q(Math.min(720,Math.min(cv.width,cv.height)));vel=dbl(VW,VH);dye=dbl(DW,DH);prs=dbl(VW,VH);div=tgt(VW,VH);cur=tgt(VW,VH)}
+init();let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lw){lw=innerWidth;init();seed()}});
+function splat(a,b,f,col,rd){const as=cv.width/cv.height;use(S.spl,vel.z,{s:vel.a},{a,b,r:rd*1.4,as,c:[f[0],f[1],0]});vel.sw();use(S.spl,dye.z,{s:dye.a},{a,b,r:rd,as,c:col});dye.sw()}
+const amt=(i,k)=>absorb(COL[i][1]).map(v=>v*k);
+function seed(){const R=Math.random,nar=cv.width<cv.height;const spots=[[.74,.72,2],[.9,.4,1],[.72,.2,0],[.95,.8,4],[.6,.9,3],[.83,.55,5]].map(([x,y,c],i)=>nar?[.2+.3*(i%3),.1+.14*(i%2),c]:[x,y,c]);spots.forEach(([x,y,c])=>{const a=R()*6.28;for(let j=0;j<5;j++){const p=[x+(R()-.5)*.1,y+(R()-.5)*.1];splat(p,p,[Math.cos(a+j)*330,Math.sin(a+j)*330],amt(c,.62),nar?.0016:.0062)}})}
+seed();const hero=document.querySelector('.hero');let drawn=0;clr.onclick=()=>{init();drawn=0;hero.classList.remove('off')};
+const ptr=new Map();const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height]};let idle=0,n=0;
+const q=[];function move(e){const p=at(e),o=ptr.get(e.pointerId);if(o){const d=[p[0]-o[0],p[1]-o[1]],len=Math.hypot(...d);if(len>.0004){drawn+=len;if(drawn>1.1)hero.classList.add('off');if(auto){n+=len;if(n>.85){n=0;pick=(pick+1)%COL.length;[...tools.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===pick))}}q.push([o,p,[d[0]*5200,d[1]*5200],amt(pick,e.pointerType==='mouse'&&!e.buttons?.20:.36),.0011]);idle=0}}ptr.set(e.pointerId,p)}
+cv.addEventListener('pointermove',move);cv.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,at(e));const p=at(e);q.push([p,p,[0,0],amt(pick,.9),.0022])});for(const k of['pointerleave','pointerup','pointercancel'])cv.addEventListener(k,e=>{if(k!=='pointerup'||e.pointerType!=='mouse')ptr.delete(e.pointerId)});
+let vis=true;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe(cv);
+let last=performance.now(),tt=0;
+function step(now){requestAnimationFrame(step);const dt=Math.min(.02,(now-last)/1000);last=now;if(!vis)return;idle+=dt;tt+=dt;
+ for(const a of q.splice(0))splat(...a);
+ if(!calm&&idle>2.5){const a=tt*.55,cx=cv.width<cv.height?.5:.74,p=[cx+.2*Math.cos(a),.5+.32*Math.sin(a*1.7)],o=[cx+.2*Math.cos(a-.02),.5+.32*Math.sin((a-.02)*1.7)];splat(o,p,[(p[0]-o[0])*5200,(p[1]-o[1])*5200],amt(Math.floor(tt/2.4)%6,.045),.0016)}
+ const t=[1/VW,1/VH];
+ use(S.cur,cur,{v:vel.a},{t});use(S.vor,vel.z,{v:vel.a,w:cur},{t,dt});vel.sw();use(S.div,div,{v:vel.a},{t});
+ for(let i=0;i<22;i++){use(S.prs,prs.z,{p0:prs.a,d:div},{t});prs.sw()}
+ use(S.grd,vel.z,{p0:prs.a,v:vel.a},{t});vel.sw();use(S.adv,vel.z,{v:vel.a,s:vel.a},{t,dt,k:.35});vel.sw();use(S.adv,dye.z,{v:vel.a,s:dye.a},{t,dt,k:calm?0:.035});dye.sw();
+ use(S.out,null,{s:dye.a},{t:[1/DW,1/DH]})}
+requestAnimationFrame(step)}
+// ---- смешивание: среднее поглощение (краска вычитает свет)
+const sel={A:2,B:0},k=document.getElementById('k');
+// у настоящего синего пигмента зелёный отражается немного, поэтому слегка «загрязняем» цвета перед смешиванием
+const refl=h=>{const c=hex(h).map(v=>Math.pow(v,2.2));return[.02+.96*(.94*c[0]+.06*c[1]),.02+.96*(.80*c[1]+.10*c[0]+.10*c[2]),.02+.96*(.94*c[2]+.06*c[1])]};
+function mixc(a,b,t){if(t<=0)return a;if(t>=1)return b;const A=refl(a),B=refl(b),KS=r=>(1-r)*(1-r)/(2*r);return'#'+A.map((r,i)=>{const s=KS(r)*(1-t)+KS(B[i])*t,v=1+s-Math.sqrt(s*s+2*s);return Math.round(255*Math.pow(Math.min(1,v),1/2.2)).toString(16).padStart(2,'0')}).join('')}
+function paint(){const a=COL[sel.A],b=COL[sel.B],t=k.value/100;for(const[id,c]of[['A',a],['B',b]]){const e=document.getElementById(id);e.style.background=c[1];e.querySelector('b').textContent=c[0]}const m=document.getElementById('M');m.style.background=mixc(a[1],b[1],t);m.querySelector('b').textContent=t===0?a[0]:t===1?b[0]:`Твой цвет: ${100-k.value} частей «${a[0]}», ${k.value} «${b[0]}»`;
+ for(const id of['A','B'])[...document.querySelectorAll('#'+id+' button')].forEach((e,i)=>e.setAttribute('aria-pressed',i===sel[id]))}
+for(const id of['A','B'])COL.forEach(([n,c],i)=>{const e=document.createElement('button');e.style.setProperty('--c',c);e.setAttribute('aria-label',n);e.onclick=()=>{sel[id]=i;paint()};document.querySelector('#'+id+' .sw').append(e)});
+k.oninput=paint;paint();
+</script></body></html>

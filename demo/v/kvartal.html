@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Речной квартал</title><meta name="description" content="Концепт сайта жилого квартала: 3D-город, в котором можно двигать солнце.">
+<link rel="stylesheet" href="font/commis.css"><link rel="icon" href="data:,">
+<style>
+:root{--fg:#13213a}*{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden;font:400 17px/1.5 Commissioner,sans-serif;color:var(--fg);background:#bcd9ee}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.ui{position:fixed;z-index:2;pointer-events:none;transition:color .5s}.ui>*{pointer-events:auto}
+header{top:0;left:0;right:0;padding:20px clamp(18px,3.4vw,48px);display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:700;font-size:19px;color:inherit;text-decoration:none}.act{background:#e9472b;color:#fff;border:0;font:600 16px Commissioner;padding:12px 20px;border-radius:6px;cursor:pointer}.act:hover{background:#c9351b}
+.logo{background:#fff;padding:11px 16px;border-radius:6px;margin-left:-2px}.t,.time{background:#fffffff0;border-radius:12px;padding:20px 24px}.t{left:clamp(18px,3.4vw,48px);top:92px;max-width:min(26rem,calc(100vw - 36px));pointer-events:none}.t *{pointer-events:none}
+h1{font-weight:300;font-size:clamp(32px,4vw,58px);line-height:1;letter-spacing:-.035em;margin:0 0 14px;text-wrap:balance}.t p{margin:0;max-width:24em}
+.time{padding:10px 22px;left:clamp(18px,3.4vw,48px);right:clamp(18px,3.4vw,48px);bottom:40px;display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center}
+.time b{font-weight:300;font-size:clamp(34px,4vw,56px);letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;min-width:2.6em}
+input{width:100%;height:44px;-webkit-appearance:none;appearance:none;background:none;margin:0;cursor:pointer}
+input::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(90deg,#101a3c,#25305f 20%,#f0885a 26%,#ffd98a 34%,#8fd0f5 50%,#ffd27f 70%,#f0653f 80%,#2a2f66 87%,#101a3c)}
+input::-moz-range-track{height:8px;border-radius:9px;background:linear-gradient(90deg,#101a3c,#25305f 20%,#f0885a 26%,#ffd98a 34%,#8fd0f5 50%,#ffd27f 70%,#f0653f 80%,#2a2f66 87%,#101a3c)}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-13px;border-radius:50%;background:#fff4d2;border:4px solid #e9472b}input::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#fff4d2;border:4px solid #e9472b}
+.pl{border:1.5px solid currentColor;background:none;color:inherit;font:600 16px Commissioner;border-radius:6px;padding:11px 16px;cursor:pointer}
+#card{right:clamp(18px,3.4vw,48px);top:96px;width:min(280px,calc(100vw - 36px));background:#fff;color:#13213a;border-radius:10px;padding:18px 20px;display:none}#card.on{display:block}#card b{font-size:22px;font-weight:600;display:block;line-height:1.2}#card p{margin:6px 0 0}
+small{position:fixed;z-index:2;left:clamp(18px,3.4vw,48px);bottom:8px;font-size:13px;background:#fffffff0;padding:1px 8px;border-radius:4px}
+:focus-visible{outline:3px solid #e9472b;outline-offset:3px}
+@media(max-width:700px){.time{grid-template-columns:1fr auto;gap:4px 12px}.time input{grid-column:1/-1;grid-row:2}.t{top:80px}#card{top:auto;bottom:160px;left:18px;right:18px;width:auto}}
+</style></head><body><canvas id="c" aria-label="Трёхмерный макет квартала"></canvas>
+<header class="ui"><a class="logo" href="#">Речной квартал</a><button class="act" id="tour" type="button">Облететь квартал</button></header>
+<div class="ui t"><h1>Посмотри, где будет солнце</h1><p>Двигай время и узнай, когда свет придёт в твоё окно. Нажми на дом, чтобы увидеть квартиры.</p></div>
+<div class="ui" id="card" aria-live="polite"></div>
+<div class="ui time"><b id="clk">8:00</b><input id="h" type="range" min="0" max="1439" value="470" aria-label="Время суток"><button class="pl" id="play" type="button">Пауза</button></div>
+<small class="ui">Концепт сайта, квартал выдуманный. Сделал Вильям.</small>
+<script type="module">
+import * as T from './lib/three.module.min.js';
+const cv=document.getElementById('c'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches,small=innerWidth<700;
+const R=new T.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,small?1.6:1.75));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.ACESFilmicToneMapping;
+const S=new T.Scene();S.background=new T.Color();S.fog=new T.Fog(0xffffff,60,190);const cam=new T.PerspectiveCamera(34,1,.5,400);
+const sun=new T.DirectionalLight(0xffffff,3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-46,right:46,top:46,bottom:-46,near:1,far:170});sun.shadow.bias=-.0006;sun.shadow.normalBias=.06;S.add(sun,sun.target);
+const hemi=new T.HemisphereLight(0xffffff,0x8a8f7a,1);S.add(hemi);
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},rr=(a,b)=>a+(b-a)*rnd();
+const uN={value:0};                                            // сколько окон горит
+const std=(c,r=.9)=>new T.MeshStandardMaterial({color:c,roughness:r});
+// дом: окна рисуются в шейдере по мировым координатам, ночью загораются по одному
+function house(color,glass){const m=std(color,.85);m.onBeforeCompile=s=>{s.uniforms.uN=uN;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;').replace('#include <begin_vertex>','#include <begin_vertex>\nwp=(modelMatrix*vec4(position,1.)).xyz;wn=normalize(mat3(modelMatrix)*normal);');
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 wp;varying vec3 wn;uniform float uN;float hh(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}')
+ .replace('#include <map_fragment>',`#include <map_fragment>
+ float ws=0.;vec3 em=vec3(0.);if(abs(wn.y)<.5){float ax=abs(wn.x)>abs(wn.z)?wp.z:wp.x;vec2 q=vec2(ax/${glass?'.62':'.95'},wp.y/.8);vec2 id=floor(q),f=fract(q);float fw=fwidth(q.x)+fwidth(q.y);
+ vec2 a=${glass?'vec2(.06,.10)':'vec2(.26,.22)'},b=${glass?'vec2(.94,.90)':'vec2(.74,.80)'};vec2 e=vec2(fwidth(q.x),fwidth(q.y));vec2 w=smoothstep(a-e,a+e,f)*(1.-smoothstep(b-e,b+e,f));ws=w.x*w.y*step(.8,wp.y)*(1.-smoothstep(.6,1.4,fw));
+ float g=hh(id+floor(wn.xz*3.)*7.1);vec3 gl=mix(vec3(.10,.17,.24),vec3(.30,.42,.52),g*.6+f.y*.35);diffuseColor.rgb=mix(diffuseColor.rgb,gl,ws);
+ float lit=step(g,uN*.72)*step(.001,uN);em=ws*lit*mix(vec3(1.,.58,.22),vec3(1.,.83,.55),hh(id+3.))*(.6+.9*hh(id+9.));}`)
+ .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.12,ws);')
+ .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=em*.62;')};return m}
+const G={box:new T.BoxGeometry(1,1,1)};G.box.translate(0,.5,0);
+const world=new T.Group();S.add(world);const picks=[];
+const box=(m,x,y,z,w,h,d,sh=true)=>{const o=new T.Mesh(G.box,m);o.position.set(x,y,z);o.scale.set(w,h,d);o.castShadow=sh;o.receiveShadow=true;world.add(o);return o};
+// земля, река, улицы
+const ground=new T.Mesh(new T.CircleGeometry(200,64),std(0xa9b58c,1));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;world.add(ground);
+const river=x=>Math.sin(x*.055)*4+16;const wt={value:0},rv=new T.PlaneGeometry(260,11,200,1);rv.rotateX(-Math.PI/2);{const p=rv.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+river(p.getX(i)))}
+const wm=new T.MeshStandardMaterial({color:0x3d7f9d,roughness:.14,metalness:.25});wm.onBeforeCompile=s=>{s.uniforms.wt=wt;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 wp;').replace('#include <begin_vertex>','#include <begin_vertex>\nwp=position;');s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 wp;uniform float wt;').replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nvec2 k=wp.xz*1.6;normal=normalize(normal+vec3(sin(k.x+k.y*1.7+wt*1.3)*.07+sin(k.x*2.9-wt*1.9)*.04,0.,sin(k.y*2.3-k.x+wt)*.08));')};
+const water=new T.Mesh(rv,wm);water.position.y=.06;water.receiveShadow=true;world.add(water);
+const bank=std(0xd9d2c2);for(const s of[-1,1]){const g=new T.PlaneGeometry(260,1.5,200,1);g.rotateX(-Math.PI/2);const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+river(p.getX(i))+s*6.1);const o=new T.Mesh(g,bank);o.position.y=.1;o.receiveShadow=true;world.add(o)}
+const road=std(0x6c7078);road.emissive=new T.Color(0xff9a45);road.emissiveIntensity=0;const walk=std(0xc9c6bd);const XS=[-30,-18,-6,6,18,30],ZS=[-28,-16,-4,7];
+for(const x of XS)box(road,x,.0,-10,2.1,.07,38,false);for(const z of ZS)box(road,0,.0,z,66,.075,2.1,false);
+const bx=6;box(std(0xe8e2d4),bx,.75,river(bx),2.6,.25,15);for(const s of[-1,1]){box(std(0xe9472b),bx+s*1.3,1,river(bx),.1,.45,15);for(const z of[-4,0,4])box(bank,bx+s*.9,0,river(bx)+z,.35,.8,.6)}
+// дома
+const PAL=[0xf2ece0,0xd98b66,0xe9d3a8,0xb9c7c9,0xf7f4ee,0xc9725a,0xd5dccb],roof=std(0x8c918f),green=std(0x7f9c58);const names=['Липа','Клён','Ясень','Ива','Берёза','Рябина','Дуб','Ольха','Вяз','Сосна'];let ni=0;
+function block(cx,cz){const mode=rnd();const pick=(m,h,pos)=>{picks.push(m);m.userData={n:names[ni++%names.length],f:Math.round(h/.8),pos}};
+ box(walk,cx,0,cz,9.4,.12,9.4,false);const lawn=box(std(0x8fae64),cx,.02,cz,7.2,.13,7.2,false);
+ if(mode<.45){const h1=rr(3.6,5.6),h2=rr(4,8),c=PAL[Math.floor(rnd()*7)],m=house(c),m2=house(PAL[Math.floor(rnd()*7)]);const a=box(m,cx,.1,cz-3.2,9,h1,2.5),b=box(m2,cx-3.25,.1,cz+1.2,2.5,h2,6.4),d=box(m,cx+3.25,.1,cz+1.2,2.5,h1+rr(-1,2.2),6.4);pick(a,h1,a.position);pick(b,h2,b.position);pick(d,d.scale.y,d.position);for(const o of[a,b,d]){box(rnd()>.5?green:roof,o.position.x,o.scale.y+.1,o.position.z,o.scale.x-.3,.1,o.scale.z-.3,false);box(roof,o.position.x,o.scale.y+.1,o.position.z+.4,.8,.5,.8)}}
+ else if(mode<.75){const h=rr(11,19);const m=house(rnd()>.5?0x9fb6c2:0xe8ebea,true);const a=box(m,cx-1.6,.1,cz-1.4,3.8,h,3.8);pick(a,h,a.position);const p=box(house(0xf2ece0,true),cx,.1,cz,8.2,1.6,8.2);box(green,cx,1.7,cz,7.6,.12,7.6,false);const b=box(m,cx+2,.1,cz+1.8,3.1,h*.6,3.1);pick(b,h*.6,b.position);box(roof,cx-1.6,h+.1,cz-1.4,2.4,.6,2.4);box(roof,cx+2,h*.6+.1,cz+1.8,2,.4,2)}
+ else{let y=.1;const c=PAL[Math.floor(rnd()*7)],m=house(c);for(let i=0;i<4;i++){const w=8.4-i*1.8,h=i?2.4:3.2;const o=box(m,cx-i*.5,y,cz-i*.5,w,h,w);if(i===0)pick(o,10.4,o.position);y+=h;box(green,cx-i*.5,y,cz-i*.5,w-.2,.09,w-.2,false)}}}
+for(let i=0;i<5;i++)for(let j=0;j<3;j++){const x=-24+i*12,z=-22+j*12;if(i===2&&j===2){box(std(0x8fae64),x,0,z-.5,9.4,.12,9.4,false);const pond=new T.Mesh(new T.CircleGeometry(2.3,40),wm);pond.rotation.x=-Math.PI/2;pond.position.set(x,.15,z-.5);world.add(pond);continue}block(x,z-.5)}
+for(let i=0;i<46;i++){const x=rr(-75,75),z=rnd()>.45?rr(29,60):rr(-75,-38);const h=rr(1.6,5),o=box(house(PAL[Math.floor(rnd()*7)]),x,0,z,rr(2.5,5),h,rr(2.5,5));o.castShadow=Math.abs(x)<48&&Math.abs(z)<48}
+for(let i=0;i<26;i++){const s=rnd()>.5?1:-1;box(house(PAL[Math.floor(rnd()*7)]),s*rr(39,75),0,rr(-34,5),rr(3,6),rr(2,7),rr(3,6),false)}
+// деревья
+{const n=560,cr=new T.IcosahedronGeometry(.62,1),cp=cr.attributes.position;for(let i=0;i<cp.count;i++){const k=1+.12*Math.sin(cp.getX(i)*9+cp.getY(i)*7);cp.setXYZ(i,cp.getX(i)*k,cp.getY(i)*k*1.15,cp.getZ(i)*k)}cr.computeVertexNormals();const cm=new T.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),I=new T.InstancedMesh(cr,cm,n),J=new T.InstancedMesh(new T.CylinderGeometry(.07,.1,.8,6),std(0x6b4c35),n);const d=new T.Object3D(),c=new T.Color();let k=0;const put=(x,z,s)=>{if(k>=n)return;d.rotation.y=rnd()*6;d.scale.setScalar(s);d.position.set(x,.1+1.15*s,z);d.updateMatrix();I.setMatrixAt(k,d.matrix);d.position.y=.1+.4*s;d.updateMatrix();J.setMatrixAt(k,d.matrix);c.setHSL(rr(.2,.29),rr(.3,.5),rr(.3,.44));if(rnd()<.1)c.setHSL(rr(.06,.1),.65,.55);I.setColorAt(k++,c)};
+ for(const z of ZS)for(let x=-32;x<33;x+=2.1)if(XS.every(v=>Math.abs(v-x)>1.9))for(const s of[-1,1])if(rnd()>.25)put(x,z+s*1.45,rr(.5,.8));for(let x=-70;x<70;x+=1.7)if(Math.abs(x-bx)>2.4){put(x+rr(-.4,.4),river(x)-7.6,rr(.65,1.05));if(rnd()>.4)put(x,river(x)+7.7,rr(.6,1.1))}for(let i=0;i<30;i++){const a=rnd()*6.28,r=rr(2.8,4.4);put(Math.cos(a)*r,1.5+Math.sin(a)*r,rr(.6,1))}while(k<n)put(rr(-80,80),rnd()>.5?rr(26,80):rr(-80,-36),rr(.8,1.6));I.castShadow=J.castShadow=I.receiveShadow=true;world.add(I,J)}
+// фонари и машины
+const lampM=new T.MeshBasicMaterial({color:0xffc878});const LN=XS.length*ZS.length*6,lamps=new T.InstancedMesh(new T.SphereGeometry(.13,8,6),lampM,LN*2);{const d=new T.Object3D();let k=0;for(const z of ZS)for(let i=0;i<24;i++){d.position.set(-32+i*2.8,1.3,z+(i%2?1.2:-1.2));d.updateMatrix();lamps.setMatrixAt(k++,d.matrix)}for(const x of XS)for(let i=0;i<13;i++){d.position.set(x+(i%2?1.2:-1.2),1.3,-27+i*2.8);d.updateMatrix();lamps.setMatrixAt(k++,d.matrix)}lamps.count=k}world.add(lamps);
+const cars=[];for(let i=0;i<44;i++){const h=i%2,ln=h?ZS[i%4]:XS[i%6],g=new T.Group(),m=std([0xe9472b,0xf5f5f5,0x23304a,0xf0b429,0x4d86a8][i%5],.35);const b=new T.Mesh(G.box,m);b.scale.set(.85,.26,.42);b.position.y=.14;const t=new T.Mesh(G.box,std(0x1a222c,.2));t.scale.set(.45,.2,.38);t.position.set(-.05,.38,0);b.castShadow=true;const l=new T.Mesh(G.box,new T.MeshBasicMaterial({color:0xfff2cc}));l.scale.set(.03,.08,.36);l.position.set(.43,.2,0);const r=new T.Mesh(G.box,new T.MeshBasicMaterial({color:0xff2a1a}));r.scale.set(.03,.08,.36);r.position.set(-.43,.22,0);g.add(b,t,l,r);world.add(g);cars.push({g,h,ln,s:(i%4<2?1:-1),v:rr(1.6,3.2),p:rr(0,70),l:[l,r]})}
+// звёзды
+const st=new T.BufferGeometry();{const a=[];for(let i=0;i<900;i++){const t=rnd()*6.28,e=Math.asin(rr(.02,1)),r=180;a.push(Math.cos(t)*Math.cos(e)*r,Math.sin(e)*r,Math.sin(t)*Math.cos(e)*r)}st.setAttribute('position',new T.Float32BufferAttribute(a,3))}const starM=new T.PointsMaterial({color:0xffffff,size:1.5,sizeAttenuation:false,transparent:true,opacity:0,fog:false});S.add(new T.Points(st,starM));
+// время суток: [час, небо, солнце, сила, свет неба, окна]
+const K=[[0,0x0b1430,0x6f8fd8,.35,.22,.55],[4.6,0x121d42,0x7f9be0,.35,.25,.25],[5.9,0xe79a7c,0xff8a4a,1.1,.5,.25],[7.4,0xf6d3a8,0xffc98a,2.9,.8,0],[10,0xb5dcf2,0xfff0d8,3.5,1.1,0],[15,0xa9d6f0,0xfff3df,3.6,1.1,0],[18,0xf4cf9a,0xffb56b,3.1,.85,.08],[19.7,0xee8560,0xff6a35,1.8,.55,.5],[20.8,0x554a80,0x9a7fd0,.4,.4,.95],[22,0x131c45,0x7b98e0,.35,.26,1],[24,0x0b1430,0x6f8fd8,.35,.22,.55]].map(a=>[a[0],new T.Color(a[1]),new T.Color(a[2]),...a.slice(3)]);
+let tm=470,play=!calm;const inp=document.getElementById('h'),clk=document.getElementById('clk'),pb=document.getElementById('play');pb.textContent=play?'Пауза':'Пуск';pb.onclick=()=>{play=!play;pb.textContent=play?'Пауза':'Пуск'};inp.oninput=()=>{tm=+inp.value;play=false;pb.textContent='Пуск'};
+const sky=S.background,c1=new T.Color();
+function sunAt(h){const day=h>5.4&&h<20.4,f=day?(h-5.4)/15:((h<12?h+24:h)-20.4)/9,az=Math.PI*(1-f),s=Math.sin(Math.PI*f);return[Math.cos(az)*70,Math.max(.13,s*.98)*62+4,(day?1:-1)*26*s+6]}
+function light(){const h=tm/60;let i=0;while(i<K.length-2&&h>K[i+1][0])i++;const a=K[i],b=K[i+1],k=Math.min(1,Math.max(0,(h-a[0])/(b[0]-a[0]))),m=j=>a[j]+(b[j]-a[j])*k;sky.lerpColors(a[1],b[1],k);S.fog.color.copy(sky);sun.color.lerpColors(a[2],b[2],k);sun.intensity=m(3);hemi.intensity=m(4)*1.15;hemi.color.copy(sky).lerp(c1.set(0xffffff),.4);uN.value=m(5);
+ const[px,py,pz]=sunAt(h);sun.position.set(px,py,pz);
+ const n=uN.value;road.emissiveIntensity=n*.06;wm.emissive.set(0x274a8c);wm.emissiveIntensity=n*.18;lampM.color.setRGB(.35+n*2.2,.32+n*1.5,.28+n*.7);starM.opacity=h<5||h>21?1:0;R.toneMappingExposure=.95+n*.28;for(const c of cars)for(const l of c.l)l.visible=n>.05;
+ const mm=Math.floor(tm);clk.textContent=Math.floor(mm/60)+':'+String(mm%60).padStart(2,'0');if(document.activeElement!==inp||play)inp.value=mm}
+// камера
+let yaw=.62,pit=.5,dist=small?112:74,tx=0,tz=-3,ty=3,gY=yaw,gP=pit,gD=dist,gx=0,gz=-3,spin=calm?0:.035;const P=new Map();let moved=0,pd=0;
+cv.addEventListener('pointerdown',e=>{P.set(e.pointerId,[e.clientX,e.clientY]);moved=0;cv.setPointerCapture(e.pointerId);spin=0});
+cv.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];moved+=Math.abs(dx)+Math.abs(dy);if(P.size===1){gY-=dx*.006;gP=Math.min(1.35,Math.max(.12,gP+dy*.005))}P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size===2){const[a,b]=[...P.values()],q=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)gD=Math.min(140,Math.max(20,gD*pd/q));pd=q}});
+const up=e=>{P.delete(e.pointerId);pd=0};cv.addEventListener('pointercancel',up);cv.addEventListener('wheel',e=>{e.preventDefault();gD=Math.min(140,Math.max(20,gD*(1+e.deltaY*.0009)))},{passive:false});
+const ray=new T.Raycaster(),card=document.getElementById('card');let mark=null;
+cv.addEventListener('pointerup',e=>{up(e);if(moved>8)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);const hit=ray.intersectObjects(picks)[0];if(mark){mark.material=mark.userData.mat;mark=null}if(!hit){card.className='ui';gx=0;gz=-3;gD=small?112:74;return}const o=hit.object,u=o.userData;u.mat=o.material;mark=o;const m=house(0xff8f6b);o.material=m;gx=o.position.x;gz=o.position.z;gD=small?60:40;
+ let lit=0;const from=new T.Vector3(),dir=new T.Vector3();for(let q=6;q<20;q+=.5){from.copy(o.position);from.y+=o.scale.y*.6;dir.set(...sunAt(q)).normalize();ray.set(from,dir);if(!ray.intersectObjects(picks.filter(v=>v!==o)).length)lit+=.5}card.replaceChildren();const b=document.createElement('b'),p=document.createElement('p'),p2=document.createElement('p');b.textContent=`Дом «${u.n}»`;p.textContent=`${u.f} этажей, свободно ${3+u.f%9} квартир.`;p2.textContent=`Летом солнце светит на дом ${String(lit).replace('.',',')} ч в день: это посчитано по теням макета.`;card.append(b,p,p2);card.className='ui on'});
+document.getElementById('tour').onclick=()=>{spin=spin>.1?.035:.32;gP=.32;gD=small?80:50;gx=0;gz=-6};
+function size(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+
+const C=new T.Clock();(function loop(){requestAnimationFrame(loop);const dt=Math.min(.05,C.getDelta());if(play)tm=(tm+dt*26)%1440;gY+=spin*dt;wt.value+=dt;const k=1-Math.exp(-dt*4);yaw+=(gY-yaw)*k;pit+=(gP-pit)*k;dist+=(gD-dist)*k;tx+=(gx-tx)*k;tz+=(gz-tz)*k;light();
+ for(const c of cars){c.p=(c.p+c.v*dt*(calm?0:1))%(c.h?66:38);const q=c.s*(c.p-(c.h?33:19));if(c.h){c.g.position.set(q,.04,c.ln+.5*c.s);c.g.rotation.y=c.s>0?0:Math.PI}else{c.g.position.set(c.ln-.5*c.s,.04,q-10);c.g.rotation.y=c.s>0?-Math.PI/2:Math.PI/2}}
+ const off=innerWidth>1000?-dist*.12:0;cam.position.set(tx+Math.sin(yaw)*Math.cos(pit)*dist,ty+Math.sin(pit)*dist,tz+Math.cos(yaw)*Math.cos(pit)*dist);cam.lookAt(tx,ty,tz);cam.translateX(off);R.render(S,cam)})();
+window.__t=v=>{tm=v;play=false};
+</script></body></html>

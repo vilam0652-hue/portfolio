@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Анкер, часовая мастерская</title><meta name="description" content="Концепт сайта часовой мастерской: механизм разбирается на детали при прокрутке.">
+<link rel="stylesheet" href="font/forum.css"><link rel="stylesheet" href="font/ptsans.css"><link rel="icon" href="data:,">
+<style>
+:root{--bench:#cfd9dc;--ink:#14232b;--mut:#465860;--blue:#1d3fae;--ruby:#b3123f}
+*{box-sizing:border-box}html{background:var(--bench)}body{margin:0;color:var(--ink);font:400 18px/1.55 "PT Sans",sans-serif;overflow-x:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+header{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px clamp(18px,4vw,56px)}
+.logo{font:400 26px/1 Forum,serif;color:inherit;text-decoration:none}
+.go{background:var(--blue);color:#fff;text-decoration:none;padding:11px 20px;border-radius:99px;font-size:16px}.go:hover{background:#142e86}
+a:focus-visible{outline:3px solid var(--ruby);outline-offset:3px}
+main{position:relative;z-index:2;pointer-events:none}main a{pointer-events:auto}
+section{min-height:130vh;padding:0 clamp(18px,4vw,56px);display:flex;align-items:center}
+section:first-child{min-height:100vh;align-items:flex-end;padding-bottom:9vh}
+.b{max-width:25rem}.r{justify-content:flex-end}
+h1{font:400 clamp(50px,7.4vw,124px)/.9 Forum,serif;margin:0;letter-spacing:-.02em;max-width:5em}
+h2{font:400 clamp(38px,4.8vw,70px)/1 Forum,serif;margin:0 0 16px}
+p{margin:0 0 14px;color:var(--mut)}h1+p{max-width:24em;margin-top:20px}
+.last{min-height:100vh}
+footer{position:relative;z-index:2;padding:18px clamp(18px,4vw,56px);font-size:14px;color:var(--mut)}
+#fail{display:none;position:fixed;inset:auto 18px 18px;z-index:4;background:#fff;padding:14px 18px;border-radius:12px}
+@media(max-width:760px){section,section.r{align-items:flex-end;justify-content:flex-start;padding-bottom:12vh}.b{max-width:none;background:linear-gradient(#cfd9dc00,#cfd9dcee 22%);padding-top:70px}p{color:#2c3d45}section:first-child .b{max-width:none}}
+</style></head><body>
+<canvas id="c" aria-label="Трёхмерный часовой механизм"></canvas>
+<header><a class="logo" href="#top">Анкер</a><a class="go" href="#visit">Записаться</a></header>
+<main id="top">
+<section><div><h1>Чиним время руками</h1><p>Листай вниз, и механизм раскроется деталь за деталью. Его можно повернуть мышкой или пальцем.</p></div></section>
+<section class="r"><div class="b"><h2>Сначала снимаем стрелки</h2><p>Синие они не от краски. Сталь нагревают до трёхсот градусов, и она сама становится цвета вечернего неба.</p></div></section>
+<section><div class="b"><h2>Под циферблатом колёса</h2><p>Каждое следующее крутится быстрее предыдущего. От пружины до секундной стрелки их четыре.</p></div></section>
+<section class="r"><div class="b"><h2>Красное в механизме рубин</h2><p>Ось вращается в камне и почти не стирается. Поэтому дедушкины часы ещё ходят.</p></div></section>
+<section><div class="b"><h2>Баланс задаёт ход</h2><p>Колесо качается туда и обратно, пружинка возвращает его назад. Это и есть «тик» и «так».</p></div></section>
+<section class="last" id="visit"><div class="b"><h2>Соберём обратно</h2><p>Принесите часы, мы откроем их при вас и скажем, что случилось. Осмотр бесплатный.</p><p><a class="go" href="#top">Посмотреть ещё раз</a></p></div></section>
+</main>
+<footer>Концепт сайта, мастерская выдуманная. Сделал Вильям.</footer><div id="fail">На этом устройстве не включается 3D. Открой сайт в другом браузере.</div>
+<script type="module">
+import * as T from './lib/three.module.min.js';
+import {RoomEnvironment} from './lib/RoomEnvironment.js';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,cv=document.getElementById('c');let R;
+try{R=new T.WebGLRenderer({canvas:cv,antialias:true})}catch(e){document.getElementById('fail').style.display='block';throw e}
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=.95;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+const S=new T.Scene();S.background=new T.Color(0xcfd9dc);S.environment=new T.PMREMGenerator(R).fromScene(new RoomEnvironment(),.03).texture;S.environmentIntensity=.8;
+const cam=new T.PerspectiveCamera(32,1,.1,100);
+const sun=new T.DirectionalLight(0xfff0dc,2.4);sun.position.set(5,8,7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;S.add(sun);
+// шлифовка: круговая и прямая
+function tex(kind,s=1024){const c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');g.fillStyle='#888';g.fillRect(0,0,s,s);
+ if(kind==='geneva'){for(let x=0;x<s;x++){const p=(x%96)/96;g.fillStyle=`rgba(255,255,255,${.5*p})`;g.fillRect(x,0,1,s);g.fillStyle=`rgba(0,0,0,${.25*Math.random()})`;g.fillRect(x,0,1,s)}}
+ else for(let i=0;i<1400;i++){g.strokeStyle=`rgba(${Math.random()>.5?255:0},${Math.random()>.5?255:0},${Math.random()>.5?255:0},.07)`;g.beginPath();g.arc(s/2,s/2,Math.random()*s*.7,0,7);g.stroke()}
+ const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(.22,.22);t.anisotropy=8;return t}
+const gen=tex('geneva'),circ=tex('c');
+const M={steel:new T.MeshStandardMaterial({color:0xb9c2c8,metalness:1,roughness:.24}),case:new T.MeshStandardMaterial({color:0xd3d9dc,metalness:1,roughness:.13}),
+ plate:new T.MeshStandardMaterial({color:0xc6c9c6,metalness:1,roughness:.42,roughnessMap:circ,bumpMap:circ,bumpScale:.4}),bridge:new T.MeshStandardMaterial({color:0xd0cfc6,metalness:1,roughness:.5,roughnessMap:gen,bumpMap:gen,bumpScale:.9}),
+ brass:new T.MeshStandardMaterial({color:0xd9a441,metalness:1,roughness:.27}),blue:new T.MeshStandardMaterial({color:0x1b3fc4,metalness:.9,roughness:.2}),
+ ruby:new T.MeshPhysicalMaterial({color:0xd0103f,roughness:.05,clearcoat:1,emissive:0x5a0018,emissiveIntensity:.7}),enamel:new T.MeshPhysicalMaterial({color:0xfbfaf4,roughness:.18,clearcoat:1,clearcoatRoughness:.04}),
+ glass:new T.MeshPhysicalMaterial({color:0xffffff,roughness:0,transparent:true,opacity:.13,clearcoat:1,side:T.DoubleSide,depthWrite:false})};
+const add=(p,g,m,x=0,y=0,z=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=m!==M.glass;o.receiveShadow=true;p.add(o);return o};
+const ext=(sh,d,bev=.012)=>{const g=new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:true,bevelSize:bev,bevelThickness:bev,bevelSegments:2,curveSegments:72});g.translate(0,0,-d/2);return g};
+const cyl=(r,h,n=48)=>{const g=new T.CylinderGeometry(r,r,h,n);g.rotateX(Math.PI/2);return g};
+function circle(r){const s=new T.Shape();s.absarc(0,0,r,0,Math.PI*2);return s}
+function hole(s,r,x=0,y=0){const h=new T.Path();h.absarc(x,y,r,0,Math.PI*2,true);s.holes.push(h);return s}
+function gear(r,n,d,spokes=5){const s=new T.Shape(),h=Math.min(.085,r*.16);for(let i=0;i<n;i++){const a=i/n*Math.PI*2,w=Math.PI*2/n;[[0,r-h],[.22,r-h],[.36,r],[.62,r],[.76,r-h]].forEach(([k,q],j)=>{const x=Math.cos(a+w*k)*q,y=Math.sin(a+w*k)*q;i+j===0?s.moveTo(x,y):s.lineTo(x,y)})}s.closePath();
+ if(spokes){const ro=r-h-r*.11,ri=r*.24,w=.13;for(let i=0;i<spokes;i++){const a0=i/spokes*Math.PI*2,a1=(i+1)/spokes*Math.PI*2,p=new T.Path(),po=w*.6*r/ro/1.6,pi=w*.6*r/ri/2.2;p.absarc(0,0,ro,a0+po,a1-po,false);p.absarc(0,0,ri,a1-pi,a0+pi,true);p.closePath();s.holes.push(p)}}
+ return ext(s,d,.006)}
+const W=new T.Group();S.add(W);const L=[];            // слои: [группа, смещение по z, смещение вбок]
+const layer=(z,x=0,y=0,tilt=0)=>{const g=new T.Group();W.add(g);L.push({g,z,x,y,tilt});return g};
+// корпус
+const ca=layer(-2.9);add(ca,ext(hole(circle(2.28),2.02),.62,.06),M.case);add(ca,cyl(2.08,.06,96),M.steel,0,0,-.33);
+add(ca,cyl(.25,.4,28),M.case,2.55,0,0).geometry.rotateZ(0);ca.children[2].rotation.y=Math.PI/2;for(let i=0;i<26;i++){const a=i/26*6.283;add(ca,new T.BoxGeometry(.38,.045,.045),M.steel,2.55,Math.cos(a)*.25,Math.sin(a)*.25).rotation.x=-a}
+for(const sx of[-1,1])for(const sy of[-1,1]){const s=new T.Shape();s.moveTo(0,0);s.lineTo(.5,0);s.lineTo(.42,.95);s.quadraticCurveTo(.25,1.12,.08,.95);s.closePath();const o=add(ca,ext(s,.36,.05),M.case,sx*1.02-(sx>0?0:0),sy*1.78,-.06);o.scale.set(sx,sy,1);if(sx*sy<0)o.material=M.case.clone(),o.material.side=T.DoubleSide}
+// платина
+const pl=layer(-1.75);add(pl,ext(hole(hole(hole(circle(1.98),.2,-.9,.75),.16,.2,-1.0),.14,1.2,-.4),.12),M.plate);
+// барабан
+const ba=layer(-.75,-.5,.5);const barrel=add(ba,gear(.82,64,.14,0),M.brass,-.82,.78,-.12);add(barrel,cyl(.5,.1),M.steel,0,0,.1);add(barrel,cyl(.12,.16),M.blue,0,0,.14);
+// колёса
+const wh=layer(0);const g1=add(wh,gear(.76,60,.06),M.brass,0,0,-.04),g2=add(wh,gear(.6,52,.05),M.brass,.62,-.72,.06),g3=add(wh,gear(.5,46,.05,4),M.brass,-.36,-1.12,.0),g4=add(wh,gear(.34,15,.05,3),M.steel,-1.08,-.72,.08);
+for(const g of[g1,g2,g3,g4]){add(g,gear(.14,10,.2,0),M.steel);add(g,cyl(.035,.55,16),M.steel)}
+// баланс
+const bal=layer(1.0,.7,.45);const wheel=new T.Group();wheel.position.set(.95,.72,.02);bal.add(wheel);add(wheel,ext(hole(circle(.66),.56),.07),M.brass);for(let i=0;i<3;i++){const o=add(wheel,new T.BoxGeometry(1.14,.07,.05),M.brass);o.rotation.z=i*Math.PI/3}for(let i=0;i<14;i++){const a=i/14*6.283;add(wheel,cyl(.045,.11,12),M.blue,Math.cos(a)*.69,Math.sin(a)*.69)}add(wheel,cyl(.06,.36,20),M.steel);
+const hair=[];for(let i=0;i<320;i++){const t=i/320,a=t*6.283*5.5,r=.07+t*.33;hair.push(new T.Vector3(Math.cos(a)*r,Math.sin(a)*r,.11))}const spring=add(wheel,new T.TubeGeometry(new T.CatmullRomCurve3(hair),700,.007,5),M.blue);
+// мосты и камни
+const br=layer(1.95);const bs=new T.Shape();bs.absarc(0,0,1.9,1.75,4.0,false);bs.bezierCurveTo(-.9,-.6,-.2,-.7,-.15,-.15);bs.bezierCurveTo(-.1,.5,-.5,.8,-.2,1.2);bs.closePath();hole(bs,.14,-.82,.78);add(br,ext(bs,.13,.025),M.bridge,0,0,.06);
+const bs2=new T.Shape();bs2.absarc(0,0,1.9,4.2,5.75,false);bs2.bezierCurveTo(1.0,-.6,.8,-.25,.2,-.25);bs2.bezierCurveTo(-.1,-.5,-.3,-.9,-.5,-1.25);bs2.closePath();add(br,ext(bs2,.13,.025),M.bridge,0,0,.06);
+const cock=new T.Shape();cock.moveTo(1.75,.1);cock.lineTo(1.85,.5);cock.bezierCurveTo(1.4,.6,1.3,.95,.95,.98);cock.bezierCurveTo(.62,.95,.62,.5,.95,.46);cock.bezierCurveTo(1.2,.4,1.4,.1,1.75,.1);add(br,ext(cock,.11,.02),M.bridge,0,0,.12);
+for(const[x,y]of[[-.36,-1.12],[.62,-.72],[-1.08,-.35],[.95,.72],[-.15+.0,-.75],[-1.3,.2]]){add(br,new T.TorusGeometry(.115,.026,14,40),M.brass,x,y,.2);add(br,cyl(.1,.07,32),M.ruby,x,y,.2);add(br,cyl(.028,.09,12),M.steel,x,y,.21)}
+for(const[x,y]of[[-1.55,.75],[-1.0,1.45],[-1.55,-.85],[.3,-1.65],[1.4,-1.05],[1.72,.28]]){add(br,cyl(.12,.1,28),M.blue,x,y,.19);const o=add(br,new T.BoxGeometry(.2,.028,.02),M.steel,x,y,.243);o.rotation.z=x*3}
+// циферблат
+const di=layer(3.1);function dial(){const s=2048,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');g.fillStyle='#fbfaf4';g.fillRect(0,0,s,s);g.translate(s/2,s/2);g.fillStyle='#14232b';for(let i=0;i<60;i++){g.save();g.rotate(i*Math.PI/30);g.fillRect(-(i%5?3:8),-s*.468,i%5?6:16,i%5?26:44);g.restore()}g.font='400 210px Forum,serif';g.textAlign='center';g.textBaseline='middle';['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'].forEach((t,i)=>{const a=i*Math.PI/6;g.save();g.rotate(a);g.translate(0,-s*.36);g.fillText(t,0,0);g.restore()});g.font='400 96px Forum,serif';g.fillText('Анкер',0,-s*.17);
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;t.repeat.set(1/3.9,1/3.9);t.offset.set(.5,.5);return t}
+const dm=M.enamel.clone();add(di,ext(hole(circle(1.95),.1),.06,.01),dm);document.fonts.load('190px Forum').then(()=>{dm.map=dial();dm.needsUpdate=true});
+// стрелки
+const ha=layer(4.3);function hand(len,w){const s=new T.Shape();s.moveTo(-w*.35,-.28);s.lineTo(w*.35,-.28);s.lineTo(w*.4,len*.5);s.absarc(0,len*.6,w*1.5,-1.2,4.34,false);s.lineTo(-w*.4,len*.5);s.closePath();hole(s,w*.95,0,len*.6);const tip=new T.Shape();tip.moveTo(-w*.5,len*.6+w*1.4);tip.lineTo(0,len);tip.lineTo(w*.5,len*.6+w*1.4);tip.closePath();const g=new T.Group();add(g,ext(s,.025,.008),M.blue);add(g,ext(tip,.025,.008),M.blue);ha.add(g);return g}
+const hh=hand(1.02,.1),hm=hand(1.55,.085),hs=new T.Group();add(hs,new T.BoxGeometry(.022,2.1,.018),M.blue,0,.6,0);ha.add(hs);hh.position.z=0;hm.position.z=.05;hs.position.z=.1;add(ha,cyl(.09,.24,28),M.case);
+// стекло и ободок
+const gl=layer(5.6);add(gl,ext(hole(circle(2.2),1.97),.12,.07),M.case);add(gl,cyl(1.99,.05,96),M.glass,0,0,.06);
+const base=[0,.02,.12,.16,.22,.22,.5,.62,.75];
+// камера и прокрутка. Ключи: t, раскрытие, поворот y, поворот x, расстояние, цель z, сдвиг вбок
+const K=[[0,0,-.5,-.28,11.2,.3,2.3,0],[.2,.42,-.95,-.25,16.5,2.2,-1.9,0],[.4,.55,-.75,-.32,11.4,.2,1.9,1],[.6,.3,-.32,-.22,9.6,.9,-2,1],[.8,.42,-.5,-.36,9,.8,1.75,1],[1,0,.22,-.2,11.4,.3,2,0]];
+const ease=x=>x*x*(3-2*x),mix=(a,b,t)=>a+(b-a)*t;let sp=0,cur=0,dx=0,dy=0,tx=0,ty=0,wide=true;
+function keys(t){let i=0;while(i<K.length-2&&t>K[i+1][0])i++;const a=K[i],b=K[i+1],k=ease(Math.min(1,Math.max(0,(t-a[0])/(b[0]-a[0]))));return a.map((v,j)=>mix(v,b[j],k))}
+const onS=()=>{sp=scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)};addEventListener('scroll',onS,{passive:true});
+function size(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;wide=innerWidth>760;cam.updateProjectionMatrix();onS()}addEventListener('resize',size);size();cur=sp;
+let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY,tx,ty]});addEventListener('pointermove',e=>{if(drag){tx=drag[2]+(e.clientX-drag[0])*.006;if(e.pointerType==='mouse')ty=drag[3]+(e.clientY-drag[1])*.004}});addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);cv.style.touchAction='pan-y';
+const C=new T.Clock();let tm=0;
+function frame(){const dt=Math.min(.05,C.getDelta());if(!calm)tm+=dt;cur+=(sp-cur)*(calm?1:Math.min(1,dt*5));dx+=(tx-dx)*.1;dy+=(ty-dy)*.1;if(!drag){tx*=.985;ty*=.985}
+ const[,o,ry,rx,d,cz,sx,off]=keys(cur),fl=off*off;L.forEach((l,i)=>{const s=ease(o);l.g.position.set(l.x*s,l.y*s+(i>5?fl*(9+i):0),base[i]-.3+l.z*s*.95);l.g.visible=i<6||off<.97});
+ W.rotation.set(rx+dy,ry+dx+(calm?0:Math.sin(tm*.4)*.05),0,'YXZ');const pos=new T.Vector3(0,0,(cz-.3)*ease(o)).applyEuler(W.rotation),k=Math.min(1,cam.aspect/1.6);W.position.set(-pos.x+(wide?sx*k:0),-pos.y+(wide?0:1.1),-pos.z);
+ cam.position.set(0,0,d*(wide?Math.max(1,1.45/cam.aspect):1.9));cam.lookAt(0,0,0);
+ const n=new Date(),sec=n.getSeconds()+Math.floor(n.getMilliseconds()/166.7)/6;hs.rotation.z=-sec*Math.PI/30;hm.rotation.z=-(n.getMinutes()+sec/60)*Math.PI/30;hh.rotation.z=-(n.getHours()%12+n.getMinutes()/60)*Math.PI/6;
+ const st=Math.floor(tm*6)/6+Math.min(1/6,(tm%(1/6))*2.5);barrel.rotation.z=st*.03;g1.rotation.z=-st*.08;g2.rotation.z=st*.16;g3.rotation.z=-st*.32;g4.rotation.z=st*.9;wheel.rotation.z=Math.sin(tm*9.4)*1.9;spring.scale.setScalar(1+Math.sin(tm*9.4)*.06);
+ R.render(S,cam);requestAnimationFrame(frame)}frame();
+</script></body></html>
