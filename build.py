@@ -19,7 +19,7 @@ sites = [("kaplya", "Капля", "Витрина из десяти игр и у
 show = [("chasy", "Часовая мастерская", "Листаешь, и часы разбираются на детали. Потом собираются обратно."),
         ("glubina", "Музей океана", "Погружение от волн до дна Марианской впадины, 10 935 метров."),
         ("pigment", "Магазин красок", "Проводишь пальцем, и по странице течёт живая краска."),
-        ("kvartal", "Новый квартал", "Двигаешь время: солнце садится, в окнах загорается свет.")]
+        ("kvartal", "Новый квартал", "Выбираешь дом и этаж, смотришь из окна. Солнце, дождь и снег двигаешь сам.")]
 price = [("Ролики с историей", "Сюжет, озвучка и субтитры входят в цену.", [("до 20 секунд", "150 ₽"), ("20–30 секунд", "200 ₽"), ("31–60 секунд", "300 ₽")]),
  ("3D-анимация", "Блочные герои, сцена, свет и звук. Срок 2–6 дней.", [("10–20 секунд", "от 400 ₽"), ("до минуты", "от 900 ₽")]),
  ("Монтаж", "Твоё видео или голос, я собираю.", [("монтаж до минуты", "от 150 ₽"), ("озвучка ИИ-голосом", "от 150 ₽"), ("субтитры", "от 100 ₽")]),
@@ -63,7 +63,7 @@ body = f"""<header class="top"><a class="logo" href="#start">Вильям</a><na
 <section id="apps"><h2>Приложения</h2><p class="sub">Учёба для начальной школы на Android.</p><div class="grid">{wide(apps)}{wide(sites)}</div></section>
 <section id="design"><h2>3D и дизайн</h2><figure class="room"><img src="img/room.jpg" alt="3D-комната с подвесным креслом, диваном и кухней" width="1400" height="648" loading="lazy"><figcaption>Комната собрана в Blender по фотографиям.</figcaption></figure><p class="sub">Ещё есть презентация «Эволюция ИИ» на 12 слайдов и брендбуки.</p></section>
 <section id="price"><h2>Услуги и цены</h2><p class="sub">Цены мы ставим сами. «От» значит, что точную сумму назову после обсуждения идеи, до начала работы.</p><div class="pr">{prices}</div><p class="fix"><b>Правки.</b> Первая мелкая бесплатно, каждая следующая 50 ₽.</p></section>
-<section id="order"><h2>Как заказать</h2><ol><li>Напиши идею и что нужно: ролик, сайт, игра.</li><li>Я называю цену и срок.</li><li>Присылаю черновик. Видео с водяным знаком.</li><li>Если всё нравится, оплата.</li><li>Отправляю готовую работу.</li></ol><p class="sub">Если тебе нет 18, сначала спроси разрешения у родителей. Написать можно в комментариях на канале.</p><p class="btns"><a class="b1" href="{YT}" target="_blank" rel="noopener">Открыть канал</a></p></section>
+<section id="order"><h2>Как заказать</h2><ol><li>Напиши идею и что нужно: ролик, сайт, игра.</li><li>Я называю цену и срок.</li><li>Присылаю черновик. Видео с водяным знаком.</li><li>Если всё нравится, оплата.</li><li>Отправляю готовую работу.</li></ol><p class="sub">Если тебе нет 18, сначала спроси разрешения у родителей. Заказы принимаю через мой канал в MAX.</p></section>
 </main><footer>Вильям, 2026. Название Roblox принадлежит его владельцу, работы с ним официально не связаны.</footer>"""
 CSS = open("style.css", encoding="utf8").read()
 JS = """(function(){var calm=matchMedia("(prefers-reduced-motion:reduce)").matches,v=document.querySelectorAll("video[data-play]");if(calm){document.querySelectorAll("video[autoplay]").forEach(function(x){x.removeAttribute("autoplay");x.pause()});return}if(!("IntersectionObserver" in window))return;var o=new IntersectionObserver(function(l){l.forEach(function(e){if(e.isIntersecting){var p=e.target.play();if(p)p.catch(function(){})}else e.target.pause()})},{threshold:.35});v.forEach(function(x){o.observe(x)})})()"""
