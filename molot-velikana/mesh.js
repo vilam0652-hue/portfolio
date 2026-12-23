@@ -1,6 +1,6 @@
 // Общий пул геометрии: все куски мира лежат в одном буфере и рисуются одним вызовом.
 // Вершина = 20 байт: позиция(3f) | нормаль(3 i8) + материал(u8) | номер куска(u32)
-const COARSE = matchMedia('(pointer:coarse)').matches, MAXV = COARSE ? 1000000 : 1300000, MAXP = 14336, STRIDE = 20;
+const COARSE = matchMedia('(pointer:coarse)').matches, MAXV = COARSE ? 1000000 : 1300000, MAXP = 16384, STRIDE = 20;
 const vbuf = new ArrayBuffer(MAXV * STRIDE);
 const vF = new Float32Array(vbuf), vI8 = new Int8Array(vbuf), vU8 = new Uint8Array(vbuf), vU32 = new Uint32Array(vbuf);
 let vHigh = 0; const vFree = new Map(); let gpuUpload = () => {};
@@ -90,14 +90,17 @@ function prismMesh(p) {
       ring.push({ u: x + d[0], v: y + d[1], cut: true, m: Math.min(.2, p.thick * .6), k: 2 }) } }
   }
   const N = ring.length, F = [], B = [], M = [];
-  for (const r of ring) { F.push(mk(r.u, r.v, h)); B.push(mk(r.u, r.v, -h));
-    const d = r.m ? jit(r.u, r.v, 5.1, r.m * 1.6) : [0, 0]; M.push(mk(r.u + d[0], r.v + d[1], r.m ? (hash3(r.u + R[u], r.v + R[v], 8.8) - .5) * h : 0)) }
-  const cF = mk(0, 0, h), cB = mk(0, 0, -h);
+  // конус: верх и низ кольца разного радиуса, чтобы труба была гладкой
+  const tp = p.tap, sh = (pu, pv, f) => { if (!tp) return [pu, pv]; const z = pu + R[u] - tp.cz, x = pv + R[v] - tp.cx, l = Math.hypot(x, z) || 1, d = tp.d * (f * h + R[1] - tp.y0) / tp.h; return [pu + z / l * d, pv + x / l * d] }, mk2 = (pu, pv, f) => { const q = sh(pu, pv, f); return mk(q[0], q[1], f * h) };
+  for (const r of ring) { F.push(mk2(r.u, r.v, 1)); B.push(mk2(r.u, r.v, -1));
+    const d = r.m ? jit(r.u, r.v, 5.1, r.m * 1.6) : [0, 0]; const dm = sh(r.u + d[0], r.v + d[1], 0); M.push(mk(dm[0], dm[1], r.m ? (hash3(r.u + R[u], r.v + R[v], 8.8) - .5) * h : 0)) }
+  const cF = mk2(0, 0, 1), cB = mk2(0, 0, -1);
   for (let i = 0; i < N; i++) { const j = (i + 1) % N;
     if (N === 4) { if (i === 0) { quad(F[0], F[1], F[2], F[3], tP); quad(B[3], B[2], B[1], B[0], tM) } }
     else { tri(cF, F[i], F[j], tP); tri(cB, B[j], B[i], tM) }
     if (ring[i].cut && !p.lod) { quad(B[i], B[j], M[j], M[i], tC); quad(M[i], M[j], F[j], F[i], tC) } else quad(B[i], B[j], F[j], F[i], ring[i].cut ? tC : tS);
   }
+  if (p.trim) { const [sw, f, ac] = p.trim, o = f ? 1 : -1, up = u === 1 ? p.bb[1] : p.bb[3], B = (s0, s1, y0, y1, d0, d1, t) => { const a0 = o * (h + d0), a1 = o * (h + d1), lo = Math.min(a0, a1), hi = Math.max(a0, a1); sw ? gridBox(lo, hi, y0, y1, s0, s1, 1, 1, 1, t) : gridBox(s0, s1, y0, y1, lo, hi, 1, 1, 1, t) }; B(-.86, .86, up - .05, up, 0, .1, T.RIM); if (ac) B(-.75, .05, up - .72, up - .17, .05, .38, T.WHITE) }
   // торчащая арматура
   if (p.rebar && p.thick > .1) { let cnt = 0; const mx = p.lod ? 2 : p.area > 1.2 ? 6 : 3, sg = p.lod ? 2 : 4;
     for (let i = 0; i < n && cnt < mx; i++) { const A = p.poly[i], B2 = p.poly[(i + 1) % n]; if (!A.cut) continue;
@@ -118,7 +121,7 @@ function writeSlot(p) {
   rowDirty[p.slot >> 8] = 1;
 }
 // вмятина в металле: двигаем вершины рядом с ударом (точка и направление — в системе куска)
-function dent(p, lx, ly, lz, dx, dy, dz, r, amt) {
+function dent(p, lx, ly, lz, dx, dy, dz, r, amt) { if (p.car && !p.wr) { p.wr = 1; G_.cars = (G_.cars || 0) + 1 }
   for (let i = p.vs; i < p.vs + p.vn; i++) { const f = i * 5, x = vF[f] - lx, y = vF[f + 1] - ly, z = vF[f + 2] - lz, d = Math.hypot(x, y, z);
     if (d < r) { let k = 1 - d / r; k = k * k * (3 - 2 * k) * amt * (.75 + .5 * hash3(vF[f], vF[f + 1], vF[f + 2])); vF[f] += dx * k; vF[f + 1] += dy * k; vF[f + 2] += dz * k;
       const b = i * 20, n = [vI8[b + 12] + (hash1(d * 9) - .5) * 60, vI8[b + 13] + (hash1(d * 7 + 1) - .5) * 60, vI8[b + 14] + (hash1(d * 5 + 2) - .5) * 60], l = Math.hypot(...n) || 1;

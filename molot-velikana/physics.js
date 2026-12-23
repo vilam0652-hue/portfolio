@@ -1,15 +1,16 @@
 // Твёрдые тела, разлом Вороного и расчёт несущей способности.
 // Ключевая идея: у каждого куска есть «исходное» место rest. Оси тела = оси исходного мира,
 // поэтому откалывать, делить и склеивать можно без пересчёта поворотов.
-const G = 9.81, ZR = 24;
+const G = 9.81; let ZR = 24, RV = null, ICE = false, RAILX = [-104, 120], CITY = null;
 let MAXAWAKE = 520;
 const bodies = [], joints = [], pieces = new Set(), buildings = [], debrisQ = [];
 let nextRack = 0, simT = 0, qid = 1, contactN = 0, awakeShapes = 0;
 const contacts = [], events = new Map();
 const FX = { dust() {}, gravel() {}, sound() {}, glass() {}, sparks() {}, stain() {}, shake() {} };
 
-const riverH = x => x <= 68 || x >= 98 ? 0 : x < 73 ? -3.2 * (x - 68) / 5 : x > 93 ? -3.2 * (98 - x) / 5 : -3.2, WATER = -1.1;
-function groundH(x, z) { if (x > 67 && x < 99) return riverH(x); const d = Math.abs(z - ZR); return d > 2.6 || x < -140 || x > 140 ? 0 : d < 1.8 ? .35 : .35 * (2.6 - d) / .8 }
+const WATER = -1.1, inRiv = x => !!RV && x > RV.a && x < RV.b;
+function riverH(x) { if (!inRiv(x)) return 0; const e = Math.min(x - RV.a, RV.b - x), w = RV.q ? .5 : 5; return e < w ? -3.2 * e / w : -3.2 }
+function groundH(x, z) { if (RV && x > RV.a - 1 && x < RV.b + 1) { const h = riverH(x); return ICE ? Math.max(h, -.95) : h } const d = Math.abs(z - ZR); return d > 2.6 || x < -200 || x > 200 ? 0 : d < 1.8 ? .35 : .35 * (2.6 - d) / .8 }
 
 class Body {
   constructor(st) { this.st = !!st; this.px = this.py = this.pz = 0; this.qx = this.qy = this.qz = 0; this.qw = 1; this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
@@ -26,7 +27,7 @@ class Body {
   remass() { let m = 0, x = 0, y = 0, z = 0; for (const p of this.pieces) { m += p.mass; x += p.mass * p.rest[0]; y += p.mass * p.rest[1]; z += p.mass * p.rest[2] }
     x /= m; y /= m; z /= m; const n = this.toWorld(x, y, z), v = this.velAt(...n); this.px = n[0]; this.py = n[1]; this.pz = n[2]; this.vx = v[0]; this.vy = v[1]; this.vz = v[2]; this.cx = x; this.cy = y; this.cz = z;
     let a = 0, b = 0, c = 0; for (const p of this.pieces) { const X = (p.rest[0] - x) ** 2 + p.hx * p.hx / 3, Y = (p.rest[1] - y) ** 2 + p.hy * p.hy / 3, Z = (p.rest[2] - z) ** 2 + p.hz * p.hz / 3; a += p.mass * (Y + Z); b += p.mass * (X + Z); c += p.mass * (X + Y) }
-    const mn = Math.max(a, b, c) * .12; this.m = m; this.im = 1 / m; this.i0 = 1 / Math.max(a, mn); this.i1 = 1 / Math.max(b, mn); this.i2 = 1 / Math.max(c, mn); this.rot() }
+    const mn = Math.max(a, b, c) * .12; this.m = m; this.im = 1 / m; this.rad = Math.sqrt(Math.max(a, b, c) / m) * 1.6 + 1; this.i0 = 1 / Math.max(a, mn); this.i1 = 1 / Math.max(b, mn); this.i2 = 1 / Math.max(c, mn); this.rot() }
   impulse(x, y, z, jx, jy, jz) { if (this.st) return; const rx = x - this.px, ry = y - this.py, rz = z - this.pz, I = this.I; this.vx += jx * this.im; this.vy += jy * this.im; this.vz += jz * this.im;
     const a = ry * jz - rz * jy, b = rz * jx - rx * jz, c = rx * jy - ry * jx; this.wx += I[0] * a + I[1] * b + I[2] * c; this.wy += I[1] * a + I[3] * b + I[4] * c; this.wz += I[2] * a + I[4] * b + I[5] * c }
 }
@@ -53,7 +54,9 @@ const DENS = { concrete: 2.4, brick: 1.8, glass: 2.4, wood: .45, metal: 1.1, tre
 const boxPoly = (hu, hv) => [{ u: -hu, v: -hv, cut: false }, { u: hu, v: -hv, cut: false }, { u: hu, v: hv, cut: false }, { u: -hu, v: hv, cut: false }];
 function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const A = p[i], B = p[(i + 1) % p.length]; a += A.u * B.v - B.u * A.v } return a / 2 }
 // o: rest, axis, thick, poly, ft, mat, tint, body, mesh? (своя геометрия + half)
-function makePiece(o) {
+let DQ = null, CUR = null;
+function makePiece(o) { if (DQ) { DQ.push(() => makePieceNow(o)); return o } return makePieceNow(o) }
+function makePieceNow(o) {
   if (!slotFree.length) reclaim(60); if (!slotFree.length) return null;
   const p = Object.assign({ tint: 0, dusty: 0, ck: [0, 0, 0, 0], links: [], rebar: false, bld: null, grounded: false, q: 0, cells: null, born: simT, frac: 0, load: 0, cap: 1e9, d: 0 }, o);
   p.slot = slotFree.pop(); mbReset();
@@ -63,15 +66,15 @@ function makePiece(o) {
     const k = cut ? .84 : .985, h = [0, 0, 0]; h[a] = p.thick / 2 * .985; h[u] = Math.min(-u0, u1) * .4 * k + (u1 - u0) * .3 * k; h[v] = Math.min(-v0, v1) * .4 * k + (v1 - v0) * .3 * k;
     [p.hx, p.hy, p.hz] = h; p.size = Math.max(u1 - u0, v1 - v0); p.mass = Math.max(.004, p.area * p.thick * DENS[p.mat]); p.bb = [u0, u1, v0, v1]; prismMesh(p) }
   if (!mbCommit(p)) { reclaim(80); if (!mbCommit(p)) { slotFree.push(p.slot); return null } }
-  pieces.add(p); p.body.pieces.push(p); aabb(p); if (p.body.st || p.body.asleep) gridAdd(p); if (p.bld && p.body.st) p.bld.set.add(p); writeSlot(p); return p;
+  if (o.setMass) p.mass = o.setMass; pieces.add(p); p.body.pieces.push(p); aabb(p); if (p.body.st || p.body.asleep) gridAdd(p); if (p.bld && p.body.st) p.bld.set.add(p); writeSlot(p); return p;
 }
 function box(x0, x1, y0, y1, z0, z1, ft, mat, extra) { const e = [x1 - x0, y1 - y0, z1 - z0], a = e[0] <= e[1] && e[0] <= e[2] ? 0 : e[1] <= e[2] ? 1 : 2;
   return makePiece({ rest: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], axis: a, thick: e[a], poly: boxPoly(e[(a + 1) % 3] / 2, e[(a + 2) % 3] / 2), ft, mat, body: WORLD, ...extra }) }
 function unlink(l) { for (const p of [l.a, l.b]) { const i = p.links.indexOf(l); if (i >= 0) { p.links[i] = p.links[p.links.length - 1]; p.links.pop() } } }
 function link(a, b, area, ax) { const l = { a, b, area, ax }; a.links.push(l); b.links.push(l); return l }
 const other = (l, p) => l.a === p ? l.b : l.a;
-function detachBody(p) { const b = p.body, i = b.pieces.indexOf(p); if (i >= 0) { b.pieces[i] = b.pieces[b.pieces.length - 1]; b.pieces.pop() } gridDel(p); if (p.bld) { p.bld.set.delete(p); if (b.st) p.bld.dirty = true } }
-function killPiece(p) { if (!pieces.delete(p)) return; while (p.links.length) unlink(p.links[0]); const b = p.body; detachBody(p); vRelease(p.vs, p.vn); const o = p.slot * 16; xf.fill(0, o, o + 16); rowDirty[p.slot >> 8] = 1; slotFree.push(p.slot);
+function detachBody(p) { const b = p.body, i = b.pieces.indexOf(p); if (i >= 0) { b.pieces[i] = b.pieces[b.pieces.length - 1]; b.pieces.pop() } gridDel(p); if (p.bld) { p.bld.set.delete(p); if (b.st) { p.bld.dirty = true; p.bld.hurt = true } } }
+function killPiece(p) { if (!pieces.delete(p)) return; if (p.fol) folFree(p); while (p.links.length) unlink(p.links[0]); const b = p.body; detachBody(p); vRelease(p.vs, p.vn); const o = p.slot * 16; xf.fill(0, o, o + 16); rowDirty[p.slot >> 8] = 1; slotFree.push(p.slot);
   for (let i = joints.length; i--;) if (joints[i].a === p || joints[i].b === p) joints.splice(i, 1);
   if (!b.st && !b.pieces.length) killBody(b); p.gone = true }
 function killBody(b) { b.dead = true; const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1) }
@@ -106,7 +109,7 @@ function fracture(p, rp, nNear, spread, nFar) { // rp — точка удара 
   for (let i = 0; i < nNear; i++) { const g = rnd(6.283), r = spread * Math.pow(Math.random(), .75); add(cu + Math.cos(g) * r, cv + Math.sin(g) * r) }
   for (let i = 0; i < nFar; i++) add(rnd(bb[0], bb[1]), rnd(bb[2], bb[3])); if (seeds.length < 2) return null;
   const cells = voronoi(p.poly, seeds), kids = cells.map(() => null), old = p.links.map(l => other(l, p)), fid = ++qid;
-  const base = { axis: a, thick: p.thick, ft: p.ft, mat: p.mat, tint: p.tint, body: p.body, bld: p.bld, rebar: p.rebar, frac: fid, ck: p.ck.slice(), dusty: Math.min(1, p.dusty + .55), slab: p.slab, lod: awakeShapes > 230 };
+  const base = { axis: a, thick: p.thick, ft: p.ft, mat: p.mat, tint: p.tint, body: p.body, bld: p.bld, rebar: p.rebar, frac: fid, ck: p.ck.slice(), dusty: Math.min(1, p.dusty + .55), slab: p.slab, tap: p.tap, lod: awakeShapes > 230 };
   const capD = p.cap / p.area, holdBody = p.body, pw = [p.wx, p.wy, p.wz];
   let lost = 0; const specs = [];
   cells.forEach((c, i) => { if (!c) return; const A = polyArea(c); if (A < .012) { lost += A * p.thick; return } let x = 0, y = 0; for (let e = 0; e < c.length; e++) { const P = c[e], Q = c[(e + 1) % c.length], k = P.u * Q.v - Q.u * P.v; x += (P.u + Q.u) * k; y += (P.v + Q.v) * k } x /= 6 * A; y /= 6 * A;
@@ -131,7 +134,7 @@ function hammerHit(pt, dir, R, pow, opt = {}) { const PU = opt.push || 1, CR = o
   for (const p of near) { if (p.gone || p.keep) continue; const L = p.body.toRest(x, y, z), c = L.map((v, i) => clamp(v, p.rest[i] - [p.hx, p.hy, p.hz][i], p.rest[i] + [p.hx, p.hy, p.hz][i])), d = Math.hypot(L[0] - c[0], L[1] - c[1], L[2] - c[2]);
     if (p.mat === 'glass') { if (d < R * (1.3 + pow)) { shatter(p); mats.glass = 1 } continue }
     if (d < R) hit.push([p, c, d]); else if (d < R * 2.4 && p.poly && p.mat !== 'wood') { const s = (1 - d / (R * 2.4)) * (2 + 3 * pow) * CR; if (s > p.ck[3]) { p.ck = [...L, s]; writeSlot(p) } } }
-  hit.sort((a, b) => a[2] - b[2]); if (hit.length > 16) hit.length = 16;
+  for (const h of hit) { if (h[0].body.drv) crash(h[0].body); const B = h[0].bld; if (B && h[0].body.st) B.touched = (B.touched || 0) + 1 } hit.sort((a, b) => a[2] - b[2]); if (hit.length > 16) hit.length = 16;
   for (const [p, c, d] of hit) { if (p.gone) continue; mats[p.mat] = 1; const f = 1 - d / R * .7, b0 = p.body; broke += p.mass;
     const push = (q, sp) => { const b = q.body, ox = q.wx - x, oy = q.wy - y, oz = q.wz - z, ol = Math.hypot(ox, oy, oz) || 1, k = sp * f * PU / (1 + b.m * .12); b.vx += dir[0] * k + ox / ol * k * .35 + rnd(-1, 1); b.vy += dir[1] * k + oy / ol * k * .3 + rnd(0, 1.6); b.vz += dir[2] * k + oz / ol * k * .35 + rnd(-1, 1); const w = 5 / (1 + b.m); b.wx += rnd(-w, w); b.wy += rnd(-w, w); b.wz += rnd(-w, w) };
     if (!p.poly) { const rd = b0.dirRest(...dir), l = b0.toRest(x, y, z); if (p.mat === 'metal') dent(p, l[0] - p.rest[0], l[1] - p.rest[1], l[2] - p.rest[2], rd[0], rd[1], rd[2], R * 1.5, (.5 + pow * .7) * (p.dentK || 1) * Math.min(1, Math.min(p.hx, p.hy, p.hz) * 1.6 + .25)); if (dir[1] < -.6 && p.car) p.hy = Math.max(.3, p.hy * .7); if (p.leafy) FX.leaves(p); while (p.links.length) unlink(p.links[0]);
@@ -149,7 +152,8 @@ function hammerHit(pt, dir, R, pow, opt = {}) { const PU = opt.push || 1, CR = o
   return { broke, mats, n: hit.length } }
 
 // ── несущая способность ──
-function linkBuilding(B) { for (const p of B.set) { const r = restBox(p); query(r[0] - .1, r[1] - .1, r[2] - .1, r[3] + .1, r[4] + .1, r[5] + .1, _q); for (const o of _q) if (o.bld === B && o.slot > p.slot) { const t = touch(p, o); if (t) link(p, o, t[0], t[1]) } } B.mass0 = 0; for (const p of B.set) B.mass0 += p.mass; loads(B); for (const p of B.set) p.cap = p.load * 3.2 + p.mass * 3 + 4 }
+function linkBuilding(B) { if (DQ) { DQ.push(() => linkNow(B)); return } linkNow(B) }
+function linkNow(B) { for (const p of B.set) { const r = restBox(p); query(r[0] - .1, r[1] - .1, r[2] - .1, r[3] + .1, r[4] + .1, r[5] + .1, _q); for (const o of _q) if (o.bld === B && o.slot > p.slot) { const t = touch(p, o); if (t) link(p, o, t[0], t[1]) } } B.mass0 = 0; for (const p of B.set) B.mass0 += p.mass; loads(B); for (const p of B.set) p.cap = (p.load * 3.2 + p.mass * 3 + 4) * (B.capK || 1); B.mass = B.mass0 }
 function loads(B) { // Дейкстра от земли, затем вес стекает к опорам
   const heap = [], push = (d, p) => { heap.push([d, p]); let i = heap.length - 1; while (i) { const q = i - 1 >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q } }, pop = () => { const r = heap[0], e = heap.pop(); if (heap.length) { heap[0] = e; let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c } } return r };
   for (const p of B.set) { p.d = 1e9; p.load = p.mass; if (p.grounded) { p.d = 0; push(0, p) } } const ord = [];
@@ -208,8 +212,8 @@ const hk = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.
 function kOf(b, rx, ry, rz, nx, ny, nz) { const I = b.I, a = ry * nz - rz * ny, c = rz * nx - rx * nz, d = rx * ny - ry * nx; return b.im + a * (I[0] * a + I[1] * c + I[2] * d) + c * (I[1] * a + I[3] * c + I[4] * d) + d * (I[2] * a + I[4] * c + I[5] * d) }
 function app(b, rx, ry, rz, jx, jy, jz) { const I = b.I, m = b.im; b.vx += jx * m; b.vy += jy * m; b.vz += jz * m; const a = ry * jz - rz * jy, c = rz * jx - rx * jz, d = rx * jy - ry * jx; b.wx += I[0] * a + I[1] * c + I[2] * d; b.wy += I[1] * a + I[3] * c + I[4] * d; b.wz += I[2] * a + I[4] * c + I[5] * d }
 
-function step(dt) { simT += dt; shapes.length = 0; contactN = 0;
-  for (const b of bodies) { if (b.asleep) continue; b.vy -= G * dt; if (b.px > 68 && b.px < 98) { if (b.py < WATER) { const q = 1 - 3.2 * dt; b.vx *= q; b.vy *= q; b.vz *= q; b.wx *= q; b.wz *= q; b.vy += G * dt * .45; if (!b.wet) { b.wet = true; FX.splash(b.px, b.pz, Math.min(1, b.m * .25 + .1) * Math.min(1, Math.abs(b.vy) / 7)) } } else b.wet = false } const k = 1 - .15 * dt, w = 1 - .5 * dt; b.vx *= k; b.vz *= k; b.wx *= w; b.wy *= w; b.wz *= w; for (const p of b.pieces) { p.ix = shapes.length; shapes.push(p) } }
+function step(dt) { simT += dt; driveStep(dt); shapes.length = 0; contactN = 0;
+  for (const b of bodies) { if (b.asleep) continue; b.vy -= G * dt; if (!ICE && inRiv(b.px)) { if (b.py < WATER) { const q = 1 - 3.2 * dt; b.vx *= q; b.vy *= q; b.vz *= q; b.wx *= q; b.wz *= q; b.vy += G * dt * .45; if (!b.wet) { b.wet = true; FX.splash(b.px, b.pz, Math.min(1, b.m * .25 + .1) * Math.min(1, Math.abs(b.vy) / 7)) } } else b.wet = false } const k = 1 - .15 * dt, w = 1 - .5 * dt; b.vx *= k; b.vz *= k; b.wx *= w; b.wy *= w; b.wz *= w; for (const p of b.pieces) { p.ix = shapes.length; shapes.push(p) } }
   awakeShapes = shapes.length; hd.fill(-1); let en = 0; const f = Math.floor;
   for (const p of shapes) { const x1 = f((p.wx + p.ex) / DC), y1 = f((p.wy + p.ey) / DC), z1 = f((p.wz + p.ez) / DC); p.q = 0;
     for (let x = f((p.wx - p.ex) / DC); x <= x1; x++) for (let y = f((p.wy - p.ey) / DC); y <= y1; y++) for (let z = f((p.wz - p.ez) / DC); z <= z1; z++) { const h = hk(x, y, z), id = -p.ix - 1;
@@ -242,9 +246,9 @@ function step(dt) { simT += dt; shapes.length = 0; contactN = 0;
   for (let i = joints.length; i--;) if (joints[i].J > joints[i].max * 3 || simT > joints[i].die) joints.splice(i, 1);
   for (const b of bodies) { if (b.asleep) { if (b.wk) { b.wk = false; wake(b) } continue } const sp = Math.hypot(b.vx, b.vy, b.vz); if (sp > 45) { const k = 45 / sp; b.vx *= k; b.vy *= k; b.vz *= k } const ws = Math.hypot(b.wx, b.wy, b.wz); if (ws > 14) { const k = 14 / ws; b.wx *= k; b.wy *= k; b.wz *= k }
     b.px += b.vx * dt; b.py += b.vy * dt; b.pz += b.vz * dt; const { qx: x, qy: y, qz: z, qw: w } = b, h = dt / 2; let X = x + h * (b.wx * w + b.wy * z - b.wz * y), Y = y + h * (b.wy * w + b.wz * x - b.wx * z), Z = z + h * (b.wz * w + b.wx * y - b.wy * x), W = w - h * (b.wx * x + b.wy * y + b.wz * z); const l = Math.hypot(X, Y, Z, W); b.qx = X / l; b.qy = Y / l; b.qz = Z / l; b.qw = W / l; b.rot(); for (const p of b.pieces) { aabb(p); writeSlot(p) }
-    const big = b.pieces.length > 6; if (big ? sp < .06 && ws < .008 : sp < sV && ws < sW) { b.t += dt; b.vx *= dl; b.vz *= dl; b.wx *= .88; b.wy *= .88; b.wz *= .88 } else b.t = Math.max(0, b.t - dt * 2);
+    const big = b.pieces.length > 6; if (big ? sp < .06 && ws < .008 : sp < sV && ws < sW && !b.drv) { b.t += dt; b.vx *= dl; b.vz *= dl; b.wx *= .88; b.wy *= .88; b.wz *= .88 } else b.t = Math.max(0, b.t - dt * 2);
     if (big ? sp < .35 && ws < .03 : sp < 1.2 && ws < 1.8) b.sl = (b.sl || 0) + dt; else b.sl = 0;
-    if (b.t > sT || b.sl > (big ? 4 : 2.2)) { b.sl = 0; b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; for (const p of b.pieces) gridAdd(p) }
+    if (b.t > sT || b.sl > (big ? 4 : 2.2) && !b.drv) { b.sl = 0; b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; for (const p of b.pieces) gridAdd(p) }
     if (!b.moved && Math.hypot(b.px - b.sx, b.py - b.sy, b.pz - b.sz) > (busy ? .6 : .3)) { b.moved = true; if (b.pieces.length < 30) for (const p of b.pieces) wakeNear(p.wx, p.wy + p.ey, p.wz, Math.max(p.ex, p.ez) + .2) } }
   // разрушения от ударов друг о друга
   if (events.size) { const ev = [...events.values()].sort((a, b) => b.e - a.e); let n = 0; const split = new Set(); for (const e of ev) { if (n >= 5) break; if (e.p.gone) continue; n++; impact(e, split) } for (const b of split) splitBody(b) }
@@ -264,4 +268,4 @@ function impact(e, split) { const { p, x, y, z, vn } = e, b = p.body, m = p.mass
 // луч: первый кусок на пути
 function raycast(o, d, max) { let best = null, bt = max; const test = p => { const b = p.body, a = b.toRest(o[0], o[1], o[2]), e = b.dirRest(d[0], d[1], d[2]), h = [p.hx, p.hy, p.hz]; let t0 = 0, t1 = bt, ax = -1, sg = 0; for (let i = 0; i < 3; i++) { const s = a[i] - p.rest[i]; if (Math.abs(e[i]) < 1e-7) { if (Math.abs(s) > h[i]) return; continue } let q = (-h[i] - s) / e[i], w = (h[i] - s) / e[i], g = -1; if (q > w) { [q, w] = [w, q]; g = 1 } if (q > t0) { t0 = q; ax = i; sg = g } if (w < t1) t1 = w; if (t0 > t1) return } if (ax < 0 || t0 >= bt) return; bt = t0; const R = b.R; best = { p, t: t0, n: [R[ax] * sg, R[3 + ax] * sg, R[6 + ax] * sg] } };
   const id = ++qid; for (let t = 0; t < max; t += 1) { const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const cy = Math.floor(y / SC + j * .3); if (cy < -8) continue; const c = sgrid.get(sk(Math.floor(x / SC + i * .3), cy, Math.floor(z / SC + k * .3))); if (c) for (const p of c) if (p.q !== id && !p.keep) { p.q = id; test(p) } } if (best && bt < t - 2) break }
-  for (const b of bodies) if (!b.asleep) for (const p of b.pieces) test(p); if (d[1] < 0) { let t = (o[1] - .02) / -d[1]; { const x = o[0] + d[0] * t; if (x > 68 && x < 98) t = (o[1] - WATER) / -d[1] } if (t < bt) { bt = t; best = { p: null, t, n: [0, 1, 0] } } } return best && { ...best, pt: [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt] } }
+  for (const b of bodies) if (!b.asleep) for (const p of b.pieces) test(p); if (d[1] < 0) { let t = (o[1] - .02) / -d[1]; { const x = o[0] + d[0] * t; if (inRiv(x)) t = (o[1] - WATER) / -d[1] } if (t < bt) { bt = t; best = { p: null, t, n: [0, 1, 0] } } } return best && { ...best, pt: [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt] } }
