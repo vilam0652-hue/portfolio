@@ -1,6 +1,6 @@
 // Общий пул геометрии: все куски мира лежат в одном буфере и рисуются одним вызовом.
 // Вершина = 20 байт: позиция(3f) | нормаль(3 i8) + материал(u8) | номер куска(u32)
-const MAXV = 760000, MAXP = 10240, STRIDE = 20;
+const COARSE = matchMedia('(pointer:coarse)').matches, MAXV = COARSE ? 1000000 : 1300000, MAXP = 14336, STRIDE = 20;
 const vbuf = new ArrayBuffer(MAXV * STRIDE);
 const vF = new Float32Array(vbuf), vI8 = new Int8Array(vbuf), vU8 = new Uint8Array(vbuf), vU32 = new Uint32Array(vbuf);
 let vHigh = 0; const vFree = new Map(); let gpuUpload = () => {};
@@ -27,7 +27,7 @@ function vRelease(s, n) {
   if (!vFree.has(n)) vFree.set(n, []); vFree.get(n).push(s);
 }
 // временный сборщик треугольников
-const mbP = new Float32Array(120000), mbN = new Float32Array(120000), mbT = new Uint8Array(40000); let mbC = 0;
+const mbP = new Float32Array(210000), mbN = new Float32Array(210000), mbT = new Uint8Array(70000); let mbC = 0;
 const mbReset = () => { mbC = 0 };
 function vert(x, y, z, nx, ny, nz, t) { const i = mbC * 3; mbP[i] = x; mbP[i + 1] = y; mbP[i + 2] = z; mbN[i] = nx; mbN[i + 1] = ny; mbN[i + 2] = nz; mbT[mbC++] = t }
 function tri(a, b, c, t) {
@@ -39,7 +39,7 @@ function tri(a, b, c, t) {
 const quad = (a, b, c, d, t) => { tri(a, b, c, t); tri(a, c, d, t) };
 function mbCommit(p) {
   const r = vAlloc(mbC); if (!r) return false;
-  p.vs = r[0]; p.vn = r[1];
+  p.vs = r[0]; p.vn = r[1]; { let m = 0; for (let i = 0; i < mbC; i++) { const x = mbP[i * 3], y = mbP[i * 3 + 1], z = mbP[i * 3 + 2]; m = Math.max(m, x * x + y * y + z * z) } p.rad = Math.sqrt(m) }
   vU8.fill(0, p.vs * STRIDE, (p.vs + p.vn) * STRIDE);
   for (let i = 0; i < mbC; i++) {
     const f = (p.vs + i) * 5, b = (p.vs + i) * 20;

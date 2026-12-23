@@ -8,7 +8,8 @@ let nextRack = 0, simT = 0, qid = 1, contactN = 0, awakeShapes = 0;
 const contacts = [], events = new Map();
 const FX = { dust() {}, gravel() {}, sound() {}, glass() {}, sparks() {}, stain() {}, shake() {} };
 
-function groundH(x, z) { const d = Math.abs(z - ZR); return d > 2.6 || x < -64 || x > 64 ? 0 : d < 1.8 ? .35 : .35 * (2.6 - d) / .8 }
+const riverH = x => x <= 68 || x >= 98 ? 0 : x < 73 ? -3.2 * (x - 68) / 5 : x > 93 ? -3.2 * (98 - x) / 5 : -3.2, WATER = -1.1;
+function groundH(x, z) { if (x > 67 && x < 99) return riverH(x); const d = Math.abs(z - ZR); return d > 2.6 || x < -140 || x > 140 ? 0 : d < 1.8 ? .35 : .35 * (2.6 - d) / .8 }
 
 class Body {
   constructor(st) { this.st = !!st; this.px = this.py = this.pz = 0; this.qx = this.qy = this.qz = 0; this.qw = 1; this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0;
@@ -48,7 +49,7 @@ function query(x0, y0, z0, x1, y1, z1, out) { out.length = 0; const f = Math.flo
   return out }
 
 // ── куски ──
-const DENS = { concrete: 2.4, brick: 1.8, glass: 2.4, wood: .45, metal: 1.1, tree: .5, asphalt: 2.2 };
+const DENS = { concrete: 2.4, brick: 1.8, glass: 2.4, wood: .45, metal: 1.1, tree: .5, timber: .5, asphalt: 2.2 };
 const boxPoly = (hu, hv) => [{ u: -hu, v: -hv, cut: false }, { u: hu, v: -hv, cut: false }, { u: hu, v: hv, cut: false }, { u: -hu, v: hv, cut: false }];
 function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const A = p[i], B = p[(i + 1) % p.length]; a += A.u * B.v - B.u * A.v } return a / 2 }
 // o: rest, axis, thick, poly, ft, mat, tint, body, mesh? (своя геометрия + half)
@@ -89,7 +90,7 @@ function newBody(list, src) { const b = new Body(); if (src && !src.st) { b.px =
   for (const p of list) { aabb(p); writeSlot(p) } if (src && !src.st && !src.pieces.length) killBody(src); return b }
 function component(p, seen, same) { const out = [p]; seen.add(p); for (let i = 0; i < out.length; i++) for (const l of out[i].links) { const o = other(l, out[i]); if (!seen.has(o) && o.body === same) { seen.add(o); out.push(o) } } return out }
 function splitBody(b) { if (b.st || b.dead || !b.pieces.length) return; const seen = new Set(), cs = []; for (const p of b.pieces) if (!seen.has(p)) cs.push(component(p, seen, b)); if (cs.length === 1) { b.remass(); return }
-  cs.sort((x, y) => y.length - x.length); for (let i = 1; i < cs.length; i++) { if (cs[i].length === 1 && cs[i][0].mat === 'glass') { shatter(cs[i][0]); continue } newBody(cs[i], b) } if (!b.dead && b.pieces.length) b.remass() }
+  cs.sort((x, y) => y.length - x.length); for (let i = 1; i < cs.length; i++) { if (cs[i].length < 9 && cs[i].every(q => q.mat === 'glass')) { cs[i].forEach(shatter); continue } newBody(cs[i], b) } if (!b.dead && b.pieces.length) b.remass() }
 function shatter(p) { if (p.gone) return; const v = p.body.st ? [0, 0, 0] : p.body.velAt(p.wx, p.wy, p.wz); FX.glass(p, v); const b = p.body; killPiece(p); if (!b.st && !b.dead) b.remass() }
 
 // ── разлом ──
@@ -123,19 +124,19 @@ function fracture(p, rp, nNear, spread, nFar) { // rp — точка удара 
   return out }
 
 // ── удар молота ──
-function hammerHit(pt, dir, R, pow) {
+function hammerHit(pt, dir, R, pow, opt = {}) { const PU = opt.push || 1, CR = opt.crack || 1, SD = opt.seeds || 1;
   const [x, y, z] = pt; wakeNear(x, y, z, R + 4); const hit = []; query(x - R * 2.4, y - R * 2.4, z - R * 2.4, x + R * 2.4, y + R * 2.4, z + R * 2.4, _q3); const near = _q3.slice();
   for (const b of bodies) if (!b.asleep) for (const p of b.pieces) if (Math.abs(p.wx - x) < p.ex + R * 1.4 && Math.abs(p.wy - y) < p.ey + R * 1.4 && Math.abs(p.wz - z) < p.ez + R * 1.4) near.push(p);
   let broke = 0, mats = {}; const split = new Set();
   for (const p of near) { if (p.gone || p.keep) continue; const L = p.body.toRest(x, y, z), c = L.map((v, i) => clamp(v, p.rest[i] - [p.hx, p.hy, p.hz][i], p.rest[i] + [p.hx, p.hy, p.hz][i])), d = Math.hypot(L[0] - c[0], L[1] - c[1], L[2] - c[2]);
     if (p.mat === 'glass') { if (d < R * (1.3 + pow)) { shatter(p); mats.glass = 1 } continue }
-    if (d < R) hit.push([p, c, d]); else if (d < R * 2.4 && p.poly && p.mat !== 'wood') { const s = (1 - d / (R * 2.4)) * (2 + 3 * pow); if (s > p.ck[3]) { p.ck = [...L, s]; writeSlot(p) } } }
+    if (d < R) hit.push([p, c, d]); else if (d < R * 2.4 && p.poly && p.mat !== 'wood') { const s = (1 - d / (R * 2.4)) * (2 + 3 * pow) * CR; if (s > p.ck[3]) { p.ck = [...L, s]; writeSlot(p) } } }
   hit.sort((a, b) => a[2] - b[2]); if (hit.length > 16) hit.length = 16;
   for (const [p, c, d] of hit) { if (p.gone) continue; mats[p.mat] = 1; const f = 1 - d / R * .7, b0 = p.body; broke += p.mass;
-    const push = (q, sp) => { const b = q.body, ox = q.wx - x, oy = q.wy - y, oz = q.wz - z, ol = Math.hypot(ox, oy, oz) || 1, k = sp * f / (1 + b.m * .12); b.vx += dir[0] * k + ox / ol * k * .35 + rnd(-1, 1); b.vy += dir[1] * k + oy / ol * k * .3 + rnd(0, 1.6); b.vz += dir[2] * k + oz / ol * k * .35 + rnd(-1, 1); const w = 5 / (1 + b.m); b.wx += rnd(-w, w); b.wy += rnd(-w, w); b.wz += rnd(-w, w) };
-    if (p.mat === 'metal' || p.mat === 'tree') { const rd = b0.dirRest(...dir), l = b0.toRest(x, y, z); if (p.mat === 'metal') dent(p, l[0] - p.rest[0], l[1] - p.rest[1], l[2] - p.rest[2], rd[0], rd[1], rd[2], R * 1.5, (.5 + pow * .7) * (p.dentK || 1)); if (dir[1] < -.6 && p.car) { p.hy = Math.max(.3, p.hy * .7) }
-      if (b0.st) { while (p.links.length) unlink(p.links[0]); newBody([p], b0) } push(p, 5 + 6 * pow); continue }
-    if (p.size > .8) { const kids = fracture(p, c, 7 + 7 * pow | 0, R * 1.15, 3 + p.size * .9 | 0); if (!kids) { push(p, 6); continue }
+    const push = (q, sp) => { const b = q.body, ox = q.wx - x, oy = q.wy - y, oz = q.wz - z, ol = Math.hypot(ox, oy, oz) || 1, k = sp * f * PU / (1 + b.m * .12); b.vx += dir[0] * k + ox / ol * k * .35 + rnd(-1, 1); b.vy += dir[1] * k + oy / ol * k * .3 + rnd(0, 1.6); b.vz += dir[2] * k + oz / ol * k * .35 + rnd(-1, 1); const w = 5 / (1 + b.m); b.wx += rnd(-w, w); b.wy += rnd(-w, w); b.wz += rnd(-w, w) };
+    if (!p.poly) { const rd = b0.dirRest(...dir), l = b0.toRest(x, y, z); if (p.mat === 'metal') dent(p, l[0] - p.rest[0], l[1] - p.rest[1], l[2] - p.rest[2], rd[0], rd[1], rd[2], R * 1.5, (.5 + pow * .7) * (p.dentK || 1) * Math.min(1, Math.min(p.hx, p.hy, p.hz) * 1.6 + .25)); if (dir[1] < -.6 && p.car) p.hy = Math.max(.3, p.hy * .7); if (p.leafy) FX.leaves(p); while (p.links.length) unlink(p.links[0]);
+      if (b0.st || b0.pieces.length > 1) { newBody([p], b0); if (!b0.st && !b0.dead) split.add(b0) } push(p, 5 + 6 * pow); continue }
+    if (p.size > .8) { const kids = fracture(p, c, (7 + 7 * pow) * SD | 0, R * 1.15, 3 + p.size * .9 | 0); if (!kids) { push(p, 6); continue }
       if (!kids.length) continue; const wood = p.mat === 'wood', fr = R * (.62 + .35 * pow), free = [];
       for (const k of kids) { const dd = Math.hypot(k.rest[0] - c[0], k.rest[1] - c[1], k.rest[2] - c[2]); if (dd < fr || wood) free.push(k); else { k.ck = [...c, 2 + 2.5 * pow]; writeSlot(k) } }
       for (const k of free) { const nb = k.links.map(l => other(l, k)).filter(o => o.frac === k.frac && !free.includes(o)); while (k.links.length) unlink(k.links[0]);
@@ -155,16 +156,18 @@ function loads(B) { // Дейкстра от земли, затем вес ст�
   while (heap.length) { const [d, p] = pop(); if (d > p.d) continue; ord.push(p); if (p.mat === 'glass' || p.mat === 'wood') continue; for (const l of p.links) { const o = other(l, p); if (!o.body.st) continue; const dy = o.rest[1] - p.rest[1], c = l.ax === 1 ? dy > 0 ? .12 : 2.6 : .25 + Math.hypot(o.rest[0] - p.rest[0], o.rest[2] - p.rest[2]) * (l.area < .15 ? 1.3 : .9); if (d + c < o.d - 1e-6) { o.d = d + c; push(o.d, o) } } }
   for (let i = ord.length - 1; i >= 0; i--) { const p = ord[i]; if (p.grounded) continue; let s = 0; for (const l of p.links) { const o = other(l, p); if (o.body.st && o.d < p.d && o.mat !== 'glass' && o.mat !== 'wood') s += l.area * (l.ax === 1 ? 6 : 1) } if (s) for (const l of p.links) { const o = other(l, p); if (o.body.st && o.d < p.d && o.mat !== 'glass' && o.mat !== 'wood') o.load += p.load * l.area * (l.ax === 1 ? 6 : 1) / s } }
   return ord }
-function analyse(B) { B.dirty = false; loads(B); const LIM = 7.2; let fell = [];
+function analyse(B) { B.dirty = false; loads(B); const LIM = B.lim || 7.2; let fell = [];
   // опрокидывание: центр масс верха вышел за опорный контур
   if (B.floorH) for (let k = 0; k < B.floors; k++) { const y = k * B.floorH + B.floorH * .42; let x0 = 9e9, x1 = -9e9, z0 = 9e9, z1 = -9e9, m = 0, cx = 0, cz = 0, n = 0;
-    for (const p of B.set) { if (p.d > LIM * 2) continue; const r = restBox(p); if (r[1] < y && r[4] > y && !p.slab && p.mat !== 'glass' && p.mat !== 'wood') { n++; x0 = Math.min(x0, r[0]); x1 = Math.max(x1, r[3]); z0 = Math.min(z0, r[2]); z1 = Math.max(z1, r[5]) } else if (p.rest[1] > y) { m += p.mass; cx += p.mass * p.rest[0]; cz += p.mass * p.rest[2] } }
-    if (m < 8 || !n) continue; cx /= m; cz /= m; if (cx < x0 + .25 || cx > x1 - .25 || cz < z0 + .25 || cz > z1 - .25) { for (const p of B.set) if (p.rest[1] <= y) for (const l of p.links.slice()) if (other(l, p).rest[1] > y) unlink(l); loads(B); FX.sound('groan', cx, y, cz, 1); break } }
+    for (const p of B.set) { if (p.d > LIM * 2) continue; const r = restBox(p); if (r[1] < y && r[4] > y && p.d < 2.4 + k * .35 && !p.slab && p.mat !== 'glass' && p.mat !== 'wood') { n++; x0 = Math.min(x0, r[0]); x1 = Math.max(x1, r[3]); z0 = Math.min(z0, r[2]); z1 = Math.max(z1, r[5]) } else if (p.rest[1] > y) { m += p.mass; cx += p.mass * p.rest[0]; cz += p.mass * p.rest[2] } }
+    if (m < 8 || !n) continue; cx /= m; cz /= m; if (cx < x0 + .25 || cx > x1 - .25 || cz < z0 + .25 || cz > z1 - .25) { B.tip = [cx < x0 + .25 ? -1 : cx > x1 - .25 ? 1 : 0, cz < z0 + .25 ? -1 : cz > z1 - .25 ? 1 : 0]; const low = p => { if (p.rest[1] <= y) return true; const r = restBox(p); return r[1] < y && !p.slab && p.d < 2.4 + k * .35 }; for (const p of B.set) if (low(p)) for (const l of p.links.slice()) if (!low(other(l, p))) unlink(l); loads(B); FX.sound('groan', cx, y, cz, 1); break } }
   for (const p of B.set) if (p.d > LIM) fell.push(p);
   if (fell.length) { const fs = new Set(fell), seen = new Set(); for (const p of fell) for (const l of p.links.slice()) if (!fs.has(other(l, p))) unlink(l);
     for (const p of fell) { if (seen.has(p) || p.gone) continue; let c = component(p, seen, WORLD); if (c.length === 1 && c[0].mat === 'glass') { shatter(c[0]); continue }
       if (c.length > 3) for (const q of c) if (q.mat === 'glass' && Math.random() < .5) shatter(q); c = c.filter(q => !q.gone); if (!c.length) continue; for (const q of c) { wakeNear(q.wx, q.wy + q.ey, q.wz, 1) }
-      const b = newBody(c, WORLD); b.wx = rnd(-.04, .04); b.wz = rnd(-.04, .04); if (b.m > 6) { FX.sound('groan', b.px, b.py, b.pz, Math.min(1, b.m / 80)); for (let i = 0; i < Math.min(10, c.length); i++) { const q = c[i * 7 % c.length]; FX.dust(q.wx, q.wy - q.ey, q.wz, 1, 2, [0, -1, 0]) } } }
+      const b = newBody(c, WORLD); b.wx = rnd(-.04, .04); b.wz = rnd(-.04, .04);
+      if (B.tip && c.length > 20) { const h = c.reduce((a, q) => Math.min(a, q.wy - q.ey), 9e9), w = .07; b.wx = B.tip[1] * w; b.wz = -B.tip[0] * w; b.vx = -b.wz * (b.py - h); b.vz = b.wx * (b.py - h); B.tip = null } else if (B.lim > 30 && c.length > 5) { let y0 = 9e9; for (const q of c) y0 = Math.min(y0, q.wy - q.ey); const g = rnd(6.283), w = .16; b.wx = Math.sin(g) * w; b.wz = Math.cos(g) * w; b.vx = -b.wz * (b.py - y0); b.vz = b.wx * (b.py - y0) }
+      if (b.m > 6) { FX.sound('groan', b.px, b.py, b.pz, Math.min(1, b.m / 80)); for (let i = 0; i < Math.min(10, c.length); i++) { const q = c[i * 7 % c.length]; FX.dust(q.wx, q.wy - q.ey, q.wz, 1, 2, [0, -1, 0]) } } }
     B.dirty = true }
   // перегруженные стены раздавливает
   const over = []; for (const p of B.set) if (p.load > p.cap && p.poly && p.mat !== 'glass' && p.mat !== 'wood') over.push(p); over.sort((a, b) => b.load / b.cap - a.load / a.cap);
@@ -206,7 +209,7 @@ function kOf(b, rx, ry, rz, nx, ny, nz) { const I = b.I, a = ry * nz - rz * ny, 
 function app(b, rx, ry, rz, jx, jy, jz) { const I = b.I, m = b.im; b.vx += jx * m; b.vy += jy * m; b.vz += jz * m; const a = ry * jz - rz * jy, c = rz * jx - rx * jz, d = rx * jy - ry * jx; b.wx += I[0] * a + I[1] * c + I[2] * d; b.wy += I[1] * a + I[3] * c + I[4] * d; b.wz += I[2] * a + I[4] * c + I[5] * d }
 
 function step(dt) { simT += dt; shapes.length = 0; contactN = 0;
-  for (const b of bodies) { if (b.asleep) continue; b.vy -= G * dt; const k = 1 - .15 * dt, w = 1 - .5 * dt; b.vx *= k; b.vz *= k; b.wx *= w; b.wy *= w; b.wz *= w; for (const p of b.pieces) { p.ix = shapes.length; shapes.push(p) } }
+  for (const b of bodies) { if (b.asleep) continue; b.vy -= G * dt; if (b.px > 68 && b.px < 98) { if (b.py < WATER) { const q = 1 - 3.2 * dt; b.vx *= q; b.vy *= q; b.vz *= q; b.wx *= q; b.wz *= q; b.vy += G * dt * .45; if (!b.wet) { b.wet = true; FX.splash(b.px, b.pz, Math.min(1, b.m * .25 + .1) * Math.min(1, Math.abs(b.vy) / 7)) } } else b.wet = false } const k = 1 - .15 * dt, w = 1 - .5 * dt; b.vx *= k; b.vz *= k; b.wx *= w; b.wy *= w; b.wz *= w; for (const p of b.pieces) { p.ix = shapes.length; shapes.push(p) } }
   awakeShapes = shapes.length; hd.fill(-1); let en = 0; const f = Math.floor;
   for (const p of shapes) { const x1 = f((p.wx + p.ex) / DC), y1 = f((p.wy + p.ey) / DC), z1 = f((p.wz + p.ez) / DC); p.q = 0;
     for (let x = f((p.wx - p.ex) / DC); x <= x1; x++) for (let y = f((p.wy - p.ey) / DC); y <= y1; y++) for (let z = f((p.wz - p.ez) / DC); z <= z1; z++) { const h = hk(x, y, z), id = -p.ix - 1;
@@ -239,17 +242,17 @@ function step(dt) { simT += dt; shapes.length = 0; contactN = 0;
   for (let i = joints.length; i--;) if (joints[i].J > joints[i].max * 3 || simT > joints[i].die) joints.splice(i, 1);
   for (const b of bodies) { if (b.asleep) { if (b.wk) { b.wk = false; wake(b) } continue } const sp = Math.hypot(b.vx, b.vy, b.vz); if (sp > 45) { const k = 45 / sp; b.vx *= k; b.vy *= k; b.vz *= k } const ws = Math.hypot(b.wx, b.wy, b.wz); if (ws > 14) { const k = 14 / ws; b.wx *= k; b.wy *= k; b.wz *= k }
     b.px += b.vx * dt; b.py += b.vy * dt; b.pz += b.vz * dt; const { qx: x, qy: y, qz: z, qw: w } = b, h = dt / 2; let X = x + h * (b.wx * w + b.wy * z - b.wz * y), Y = y + h * (b.wy * w + b.wz * x - b.wx * z), Z = z + h * (b.wz * w + b.wx * y - b.wy * x), W = w - h * (b.wx * x + b.wy * y + b.wz * z); const l = Math.hypot(X, Y, Z, W); b.qx = X / l; b.qy = Y / l; b.qz = Z / l; b.qw = W / l; b.rot(); for (const p of b.pieces) { aabb(p); writeSlot(p) }
-    if (sp < sV && ws < sW) { b.t += dt; b.vx *= dl; b.vz *= dl; b.wx *= .88; b.wy *= .88; b.wz *= .88 } else b.t = Math.max(0, b.t - dt * 2);
-    if (sp < 1.2 && ws < 1.8) b.sl = (b.sl || 0) + dt; else b.sl = 0;
-    if (b.t > sT || b.sl > 2.2) { b.sl = 0; b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; for (const p of b.pieces) gridAdd(p) }
+    const big = b.pieces.length > 6; if (big ? sp < .06 && ws < .008 : sp < sV && ws < sW) { b.t += dt; b.vx *= dl; b.vz *= dl; b.wx *= .88; b.wy *= .88; b.wz *= .88 } else b.t = Math.max(0, b.t - dt * 2);
+    if (big ? sp < .35 && ws < .03 : sp < 1.2 && ws < 1.8) b.sl = (b.sl || 0) + dt; else b.sl = 0;
+    if (b.t > sT || b.sl > (big ? 4 : 2.2)) { b.sl = 0; b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; for (const p of b.pieces) gridAdd(p) }
     if (!b.moved && Math.hypot(b.px - b.sx, b.py - b.sy, b.pz - b.sz) > (busy ? .6 : .3)) { b.moved = true; if (b.pieces.length < 30) for (const p of b.pieces) wakeNear(p.wx, p.wy + p.ey, p.wz, Math.max(p.ex, p.ez) + .2) } }
   // разрушения от ударов друг о друга
   if (events.size) { const ev = [...events.values()].sort((a, b) => b.e - a.e); let n = 0; const split = new Set(); for (const e of ev) { if (n >= 5) break; if (e.p.gone) continue; n++; impact(e, split) } for (const b of split) splitBody(b) }
-  for (let i = bodies.length; i--;) { const b = bodies[i]; if (b.py < -20 || b.py > 400 || b.px !== b.px || Math.abs(b.px) > 400) for (const p of b.pieces.slice()) killPiece(p) } }
+  for (let i = bodies.length; i--;) { const b = bodies[i]; if (b.py < -20 || b.py > 400 || b.px !== b.px || Math.abs(b.px) > 400 || Math.abs(b.pz) > 400) for (const p of b.pieces.slice()) killPiece(p) } }
 function imp(c, p, j, vn, comp) { const cap = p.mass * (p.mat === 'glass' ? .8 : p.mat === 'brick' ? 3.2 : 4.6); if (j < cap) return; if (comp) c.max = Math.min(c.max, cap * .45); else if (vn < 5 && p.mat !== 'glass') return; const o = events.get(p), e = j / cap; if (!o || o.e < e) events.set(p, { p, e: Math.min(e, 30) * Math.sqrt(p.mass + .1), x: c.x, y: c.y, z: c.z, vn }) }
 function impact(e, split) { const { p, x, y, z, vn } = e, b = p.body, m = p.mass; if (p.mat === 'glass') { shatter(p); return } const g = y < 1.2, v = b.st ? [0, 0, 0] : b.velAt(x, y, z), k = Math.min(1, m / 2.5 + .15) * Math.min(1, vn / 11);
-  if (simT - (p.lastI || -9) > .12) { p.lastI = simT; FX.dust(x, y, z, 1 + k * 2.2, 2 + k * 7 | 0, g ? null : [v[0] * .3, v[1] * .2, v[2] * .3]); FX.sound(p.mat === 'metal' ? 'metal' : p.mat === 'wood' || p.mat === 'tree' ? 'wood' : k > .45 ? 'boom' : 'rubble', x, y, z, k); if (k > .5) FX.shake(k * .35, x, y, z); if (g) FX.stain(x, z, 1 + k * 3, .25 + k * .4) }
-  if (p.mat === 'metal') { const r = b.toRest(x, y, z), d = b.dirRest(0, 1, 0); if (vn > 4) dent(p, r[0] - p.rest[0], r[1] - p.rest[1], r[2] - p.rest[2], d[0], d[1], d[2], 1.2, .25); if (b.st) { while (p.links.length) unlink(p.links[0]); newBody([p], b) } return } if (p.mat === 'tree') { if (b.st) newBody([p], b); return }
+  if (simT - (p.lastI || -9) > .12) { p.lastI = simT; FX.dust(x, y, z, 1 + k * 2.2, 2 + k * 7 | 0, g ? null : [v[0] * .3, v[1] * .2, v[2] * .3]); FX.sound(p.mat === 'metal' ? 'metal' : p.mat === 'wood' || p.mat === 'timber' || p.mat === 'tree' ? 'wood' : k > .45 ? 'boom' : 'rubble', x, y, z, k); if (k > .5) FX.shake(k * .35, x, y, z); if (g) FX.stain(x, z, 1 + k * 3, .25 + k * .4) }
+  if (p.mat === 'metal') { const r = b.toRest(x, y, z), d = b.dirRest(0, 1, 0); if (vn > 4) dent(p, r[0] - p.rest[0], r[1] - p.rest[1], r[2] - p.rest[2], d[0], d[1], d[2], 1.2, .25); if (b.st) { while (p.links.length) unlink(p.links[0]); newBody([p], b) } else if (b.pieces.length > 1 && vn > 5) { for (const l of p.links.slice()) if (Math.random() < .6) unlink(l); split.add(b) } return } if (!p.poly) { if (p.leafy) FX.leaves(p); if (b.st || b.pieces.length > 1) { while (p.links.length) unlink(p.links[0]); newBody([p], b); if (!b.st && !b.dead) split.add(b) } return }
   const loose = b.pieces.length > 1 || b.st; let kids = [p];
   if (p.size > .75 && awakeShapes < MAXAWAKE && (vn > 4 || b.st)) { const few = awakeShapes > MAXAWAKE * .6, r = b.toRest(x, y, z); kids = fracture(p, r, few ? 1 : 2 + Math.min(4, vn / 4 | 0), p.size * .35, few ? 2 : 2 + p.size * .5 | 0) || [p]; FX.gravel(x, y, z, .4, .2, .4, p.mat, 3 + 6 * k | 0, [v[0] * .3, Math.abs(v[1]) * .25, v[2] * .3]) }
   if (!kids.length) { if (!b.st && !b.dead) split.add(b); return }
@@ -261,4 +264,4 @@ function impact(e, split) { const { p, x, y, z, vn } = e, b = p.body, m = p.mass
 // луч: первый кусок на пути
 function raycast(o, d, max) { let best = null, bt = max; const test = p => { const b = p.body, a = b.toRest(o[0], o[1], o[2]), e = b.dirRest(d[0], d[1], d[2]), h = [p.hx, p.hy, p.hz]; let t0 = 0, t1 = bt, ax = -1, sg = 0; for (let i = 0; i < 3; i++) { const s = a[i] - p.rest[i]; if (Math.abs(e[i]) < 1e-7) { if (Math.abs(s) > h[i]) return; continue } let q = (-h[i] - s) / e[i], w = (h[i] - s) / e[i], g = -1; if (q > w) { [q, w] = [w, q]; g = 1 } if (q > t0) { t0 = q; ax = i; sg = g } if (w < t1) t1 = w; if (t0 > t1) return } if (ax < 0 || t0 >= bt) return; bt = t0; const R = b.R; best = { p, t: t0, n: [R[ax] * sg, R[3 + ax] * sg, R[6 + ax] * sg] } };
   const id = ++qid; for (let t = 0; t < max; t += 1) { const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const cy = Math.floor(y / SC + j * .3); if (cy < -8) continue; const c = sgrid.get(sk(Math.floor(x / SC + i * .3), cy, Math.floor(z / SC + k * .3))); if (c) for (const p of c) if (p.q !== id && !p.keep) { p.q = id; test(p) } } if (best && bt < t - 2) break }
-  for (const b of bodies) if (!b.asleep) for (const p of b.pieces) test(p); if (d[1] < 0) { const t = (o[1] - .02) / -d[1]; if (t < bt) { bt = t; best = { p: null, t, n: [0, 1, 0] } } } return best && { ...best, pt: [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt] } }
+  for (const b of bodies) if (!b.asleep) for (const p of b.pieces) test(p); if (d[1] < 0) { let t = (o[1] - .02) / -d[1]; { const x = o[0] + d[0] * t; if (x > 68 && x < 98) t = (o[1] - WATER) / -d[1] } if (t < bt) { bt = t; best = { p: null, t, n: [0, 1, 0] } } } return best && { ...best, pt: [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt] } }
