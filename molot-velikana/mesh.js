@@ -1,9 +1,9 @@
 // Общий пул геометрии: все куски мира лежат в одном буфере и рисуются одним вызовом.
 // Вершина = 20 байт: позиция(3f) | нормаль(3 i8) + материал(u8) | номер куска(u32)
-const COARSE = matchMedia('(pointer:coarse)').matches, MAXV = COARSE ? 1000000 : 1300000, MAXP = 16384, STRIDE = 20;
+const COARSE = matchMedia('(pointer:coarse)').matches, MAXV = COARSE ? 1300000 : 1700000, MAXP = 16384, STRIDE = 20;
 const vbuf = new ArrayBuffer(MAXV * STRIDE);
 const vF = new Float32Array(vbuf), vI8 = new Int8Array(vbuf), vU8 = new Uint8Array(vbuf), vU32 = new Uint32Array(vbuf);
-let vHigh = 0; const vFree = new Map(); let gpuUpload = () => {};
+let vHigh = 0; let gpuUpload = () => {};
 // 4 текселя на кусок: [поз,оттенок][кватернион][исходная точка,пыль][центр трещин,сила]
 const xf = new Float32Array(MAXP * 16), rowDirty = new Uint8Array(MAXP / 256);
 const slotFree = []; for (let i = MAXP - 1; i >= 0; i--) slotFree.push(i);
@@ -16,16 +16,15 @@ const hash3 = (x, y, z) => { const s = Math.sin(Math.round(x * 500) * .1271 + Ma
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
-function vAlloc(n) {
-  n = Math.ceil(n / 12) * 12;
-  for (let k = n; k <= n * 2.5 + 24; k += 12) { const f = vFree.get(k); if (f && f.length) return [f.pop(), k] }
-  if (vHigh + n > MAXV) return null;
-  const s = vHigh; vHigh += n; return [s, n];
-}
-function vRelease(s, n) {
-  vU8.fill(0, s * STRIDE, (s + n) * STRIDE); gpuUpload(s, n);
-  if (!vFree.has(n)) vFree.set(n, []); vFree.get(n).push(s);
-}
+// Память под геометрию: свободные участки склеиваются, поэтому она не дробится после разрушений
+let vUsed = 0; const fLen = new Map(), fEnd = new Map(), fBk = Array.from({ length: 24 }, () => new Set()), bk = n => 31 - Math.clz32(n / 12 | 0 || 1);
+function segDel(s) { const n = fLen.get(s); fLen.delete(s); fEnd.delete(s + n); fBk[bk(n)].delete(s); return n }
+function segAdd(s, n) { if (fEnd.has(s)) { const p = fEnd.get(s); n += segDel(p); s = p } if (fLen.has(s + n)) n += segDel(s + n); if (s + n === vHigh) { vHigh = s; return } fLen.set(s, n); fEnd.set(s + n, s); fBk[bk(n)].add(s) }
+function segReset() { vHigh = vUsed = 0; fLen.clear(); fEnd.clear(); for (const b of fBk) b.clear() }
+function segTake(s, n) { const L = segDel(s); if (L > n) segAdd(s + n, L - n); vUsed += n; return [s, n] }
+function vAlloc(n) { n = Math.ceil(n / 12) * 12; const b = bk(n); let k = 0; for (const s of fBk[b]) { if (fLen.get(s) >= n) return segTake(s, n); if (++k > 20) break } for (let i = b + 1; i < 24; i++) for (const s of fBk[i]) return segTake(s, n);
+  if (vHigh + n <= MAXV) { const s = vHigh; vHigh += n; vUsed += n; return [s, n] } for (const s of fBk[b]) if (fLen.get(s) >= n) return segTake(s, n); return null }
+function vRelease(s, n) { vU8.fill(0, s * STRIDE, (s + n) * STRIDE); gpuUpload(s, n); vUsed -= n; segAdd(s, n) }
 // временный сборщик треугольников
 const mbP = new Float32Array(210000), mbN = new Float32Array(210000), mbT = new Uint8Array(70000); let mbC = 0;
 const mbReset = () => { mbC = 0 };
@@ -101,6 +100,8 @@ function prismMesh(p) {
     if (ring[i].cut && !p.lod) { quad(B[i], B[j], M[j], M[i], tC); quad(M[i], M[j], F[j], F[i], tC) } else quad(B[i], B[j], F[j], F[i], ring[i].cut ? tC : tS);
   }
   if (p.trim) { const [sw, f, ac] = p.trim, o = f ? 1 : -1, up = u === 1 ? p.bb[1] : p.bb[3], B = (s0, s1, y0, y1, d0, d1, t) => { const a0 = o * (h + d0), a1 = o * (h + d1), lo = Math.min(a0, a1), hi = Math.max(a0, a1); sw ? gridBox(lo, hi, y0, y1, s0, s1, 1, 1, 1, t) : gridBox(s0, s1, y0, y1, lo, hi, 1, 1, 1, t) }; B(-.86, .86, up - .05, up, 0, .1, T.RIM); if (ac) B(-.75, .05, up - .72, up - .17, .05, .38, T.WHITE) }
+  // круглые трубы и градирни: нормали по окружности, без граней
+  if (p.tap && p.tap.cx !== undefined) for (let i = 0; i < mbC; i++) if (mbT[i] === tS && Math.abs(mbN[i * 3 + 1]) < .4) { const x = mbP[i * 3] + R[0] - p.tap.cx, z = mbP[i * 3 + 2] + R[2] - p.tap.cz, l = Math.hypot(x, z) || 1, s = mbN[i * 3] * x + mbN[i * 3 + 2] * z; if (Math.abs(s) / l > .8) { const g = s > 0 ? 1 / l : -1 / l; mbN[i * 3] = x * g; mbN[i * 3 + 2] = z * g } }
   // торчащая арматура
   if (p.rebar && p.thick > .1) { let cnt = 0; const mx = p.lod ? 2 : p.area > 1.2 ? 6 : 3, sg = p.lod ? 2 : 4;
     for (let i = 0; i < n && cnt < mx; i++) { const A = p.poly[i], B2 = p.poly[(i + 1) % n]; if (!A.cut) continue;

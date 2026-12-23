@@ -55,9 +55,9 @@ const boxPoly = (hu, hv) => [{ u: -hu, v: -hv, cut: false }, { u: hu, v: -hv, cu
 function polyArea(p) { let a = 0; for (let i = 0; i < p.length; i++) { const A = p[i], B = p[(i + 1) % p.length]; a += A.u * B.v - B.u * A.v } return a / 2 }
 // o: rest, axis, thick, poly, ft, mat, tint, body, mesh? (своя геометрия + half)
 let DQ = null, CUR = null;
-function makePiece(o) { if (DQ) { DQ.push(() => makePieceNow(o)); return o } return makePieceNow(o) }
+function makePiece(o) { if (DQ) { { const B = CUR; DQ.push(() => { if (!makePieceNow(o) && B) B.miss = (B.miss || 0) + 1 }) } return o } return makePieceNow(o) }
 function makePieceNow(o) {
-  if (!slotFree.length) reclaim(60); if (!slotFree.length) return null;
+  if (!slotFree.length) reclaim(120); if (!slotFree.length) return null;
   const p = Object.assign({ tint: 0, dusty: 0, ck: [0, 0, 0, 0], links: [], rebar: false, bld: null, grounded: false, q: 0, cells: null, born: simT, frac: 0, load: 0, cap: 1e9, d: 0 }, o);
   p.slot = slotFree.pop(); mbReset();
   if (o.mesh) { o.mesh(p); [p.hx, p.hy, p.hz] = o.half; p.mass = o.mass; p.area = 1; p.size = Math.max(...o.half) * 2 }
@@ -65,7 +65,7 @@ function makePieceNow(o) {
     for (const q of p.poly) { u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); cut = cut || q.cut }
     const k = cut ? .84 : .985, h = [0, 0, 0]; h[a] = p.thick / 2 * .985; h[u] = Math.min(-u0, u1) * .4 * k + (u1 - u0) * .3 * k; h[v] = Math.min(-v0, v1) * .4 * k + (v1 - v0) * .3 * k;
     [p.hx, p.hy, p.hz] = h; p.size = Math.max(u1 - u0, v1 - v0); p.mass = Math.max(.004, p.area * p.thick * DENS[p.mat]); p.bb = [u0, u1, v0, v1]; prismMesh(p) }
-  if (!mbCommit(p)) { reclaim(80); if (!mbCommit(p)) { slotFree.push(p.slot); return null } }
+  if (!mbCommit(p)) { let ok = false; for (let t = 0; t < 5 && !ok; t++) { const c = mbC, P = mbP.slice(0, c * 3), N = mbN.slice(0, c * 3), Q = mbT.slice(0, c); reclaim(90, 1.1 + t * .8); mbP.set(P); mbN.set(N); mbT.set(Q); mbC = c; ok = mbCommit(p) } if (!ok) { slotFree.push(p.slot); return null } }
   if (o.setMass) p.mass = o.setMass; pieces.add(p); p.body.pieces.push(p); aabb(p); if (p.body.st || p.body.asleep) gridAdd(p); if (p.bld && p.body.st) p.bld.set.add(p); writeSlot(p); return p;
 }
 function box(x0, x1, y0, y1, z0, z1, ft, mat, extra) { const e = [x1 - x0, y1 - y0, z1 - z0], a = e[0] <= e[1] && e[0] <= e[2] ? 0 : e[1] <= e[2] ? 1 : 2;
@@ -78,7 +78,7 @@ function killPiece(p) { if (!pieces.delete(p)) return; if (p.fol) folFree(p); wh
   for (let i = joints.length; i--;) if (joints[i].a === p || joints[i].b === p) joints.splice(i, 1);
   if (!b.st && !b.pieces.length) killBody(b); p.gone = true }
 function killBody(b) { b.dead = true; const i = bodies.indexOf(b); if (i >= 0) bodies.splice(i, 1) }
-function reclaim(n) { for (const p of pieces) { if (!n) break; if (!p.body.st && p.body.pieces.length === 1 && p.size < 1.1 && p.body.asleep && !p.keep) { killPiece(p); n-- } } }
+function reclaim(n, sz = 1.1) { for (const far of [18, 0]) for (const p of pieces) { if (n <= 0) return; if (!p.keep && !p.body.st && p.body.pieces.length === 1 && p.poly && p.size < sz && p.body.asleep && !p.gone && Math.abs(p.wx - cam.x) + Math.abs(p.wz - cam.z) >= far) { killPiece(p); n-- } } }
 function touch(a, b) { // касание по исходным габаритам: возвращает [площадь, ось]
   const A = restBox(a), B = restBox(b), o = [0, 0, 0]; let ax = 0, mn = 9e9; for (let i = 0; i < 3; i++) { o[i] = Math.min(A[i + 3], B[i + 3]) - Math.max(A[i], B[i]); if (o[i] < -.05) return null; if (o[i] < mn) { mn = o[i]; ax = i } }
   const s = Math.max(.02, o[(ax + 1) % 3]) * Math.max(.02, o[(ax + 2) % 3]); return s < .012 ? null : [s, ax] }
@@ -109,7 +109,7 @@ function fracture(p, rp, nNear, spread, nFar) { // rp — точка удара 
   for (let i = 0; i < nNear; i++) { const g = rnd(6.283), r = spread * Math.pow(Math.random(), .75); add(cu + Math.cos(g) * r, cv + Math.sin(g) * r) }
   for (let i = 0; i < nFar; i++) add(rnd(bb[0], bb[1]), rnd(bb[2], bb[3])); if (seeds.length < 2) return null;
   const cells = voronoi(p.poly, seeds), kids = cells.map(() => null), old = p.links.map(l => other(l, p)), fid = ++qid;
-  const base = { axis: a, thick: p.thick, ft: p.ft, mat: p.mat, tint: p.tint, body: p.body, bld: p.bld, rebar: p.rebar, frac: fid, ck: p.ck.slice(), dusty: Math.min(1, p.dusty + .55), slab: p.slab, tap: p.tap, lod: awakeShapes > 230 };
+  const base = { axis: a, thick: p.thick, ft: p.ft, mat: p.mat, tint: p.tint, body: p.body, bld: p.bld, rebar: p.rebar, frac: fid, ck: p.ck.slice(), dusty: Math.min(1, p.dusty + .55), slab: p.slab, tap: p.tap, lod: awakeShapes > 230 || vUsed > MAXV * .62 };
   const capD = p.cap / p.area, holdBody = p.body, pw = [p.wx, p.wy, p.wz];
   let lost = 0; const specs = [];
   cells.forEach((c, i) => { if (!c) return; const A = polyArea(c); if (A < .012) { lost += A * p.thick; return } let x = 0, y = 0; for (let e = 0; e < c.length; e++) { const P = c[e], Q = c[(e + 1) % c.length], k = P.u * Q.v - Q.u * P.v; x += (P.u + Q.u) * k; y += (P.v + Q.v) * k } x /= 6 * A; y /= 6 * A;
