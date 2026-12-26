@@ -70,15 +70,17 @@ if (dots) {
 /* Кружки: фильтр */
 const clubs = $('#clubs');
 if (clubs) {
-  const li = $$('li', clubs), q = $('#cq'), b = $$('#cf button'); let dir = '';
+  const li = $$('li', clubs), q = $('#cq') || { value: '' }, b = $$('#cf button'); let dir = '';
   const run = () => { const s = q.value.trim().toLowerCase().replace(/ё/g, 'е'); let n = 0;
     li.forEach(x => { const ok = (!dir || x.dataset.d === dir) && (!s || x.textContent.toLowerCase().replace(/ё/g, 'е').includes(s)); x.hidden = !ok; n += ok; });
     $('#cn').textContent = n ? 'Нашлось: ' + n : 'Ничего не нашлось. Попробуйте другое слово или нажмите «Все».'; };
   const go = () => document.startViewTransition && !calm && innerWidth > 760 ? document.startViewTransition(run) : run();
   q.oninput = run; b.forEach(x => x.onclick = () => { dir = x.dataset.v; b.forEach(y => y.setAttribute('aria-pressed', y === x)); go(); }); run();
 }
+const gs = $$('details[data-g]'); if (innerWidth > 760) gs.forEach(d => d.open = true);
 const hq = $('#hq'); if (hq) hq.oninput = () => { const s = hq.value.trim().toLowerCase().replace(/ё/g, 'е'); let n = 0;
-  $$('.hon').forEach(u => { let k = 0; $$('li', u).forEach(x => { x.hidden = !x.textContent.toLowerCase().replace(/ё/g, 'е').includes(s); k += !x.hidden; }); u.closest('[data-g]').hidden = !k; n += k; }); $('#hn').textContent = n ? '' : 'Такого имени в списке нет'; };
+  gs.forEach(d => { let k = 0; $$('li', d).forEach(x => { x.hidden = !x.textContent.toLowerCase().replace(/ё/g, 'е').includes(s); k += !x.hidden; }); d.hidden = !k; d.open = s ? true : innerWidth > 760; n += k; });
+  $('#hn').textContent = n ? '' : 'Такого имени в списке нет'; };
 
 /* Копирование */
 $$('.copy').forEach(b => b.onclick = async () => { const s = b.textContent; try { await navigator.clipboard.writeText(b.dataset.c); b.textContent = 'Скопировано'; } catch { b.textContent = 'Не вышло, выделите вручную'; } setTimeout(() => b.textContent = s, 1800); });
@@ -91,6 +93,40 @@ const sc = $('#stone'); if (sc) {
     if (i !== at) { at = i; out.textContent = it[i].dataset.y; c.cut = i / (it.length - 1); } };
   addEventListener('scroll', f, { passive: true }); f();
 }
+
+/* Раскол: прокрутка раздвигает половины и собирает обратно */
+const oc = $('#open-c'); if (oc) {
+  const c = Crystal(oc, { cut: 1, pitch: .34, spin: 0, yaw: .3 }), box = $('#open'), pin = $('.pin'); c.jump(1);
+  const S = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const f = () => { const r = box.getBoundingClientRect(), p = Math.max(0, Math.min(1, -(r.top - 60) / (r.height - pin.offsetHeight)));
+    if (r.bottom < 0 || r.top > innerHeight) return;
+    const o = S(.14, .42, p) * (1 - S(.7, .88, p)), nar = innerWidth < 760;
+    c.open(o * (nar ? .44 : .4), (nar ? 1.36 : 1.35) + o * (nar ? .42 : .28), .3 + p * 2.4);
+    pin.style.setProperty('--a', 1 - S(.08, .18, p)); pin.style.setProperty('--b', S(.3, .44, p) * (1 - S(.66, .76, p))); pin.style.setProperty('--c', S(.84, .94, p)); };
+  addEventListener('scroll', f, { passive: true }); addEventListener('resize', f); f();
+}
+
+/* Школьный день: шесть уроков с 8:30 до 14:05 */
+const day = $('#day'); if (day) {
+  const A = 8.5, B = 14 + 5 / 60, free = off || wd === 0 || wd === 6 || (cur >= 0 && Y[cur].h);
+  day.innerHTML = [0, 1, 2, 3, 4, 5].map(i => `<i style="left:${i * 59 / 3.35}%;width:${40 / 3.35}%"></i>`).join('') + '<b></b><span style="left:0">8:30</span><span style="left:100%">14:05</span>';
+  if (free) $('#daynow').textContent = 'Сегодня уроков нет' + (wd === 6 && !off && !Y[cur]?.h ? ' у 1–9 классов, а 10–11 учатся' : '') + '. В обычный день первый урок в 8:30, в понедельник сбор в 8:15 с подъёмом флага.';
+  else if (hr >= A && hr <= B) { const b = $('b', day); b.style.display = 'block'; b.style.left = (hr - A) / (B - A) * 100 + '%'; }
+}
+
+/* Где я на странице */
+const subs = $$('.sub a'); if (subs.length) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; subs.forEach(x => { const on = x.hash === '#' + e.target.id; on ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current');
+    if (on) { const w = x.parentElement; w.scrollTo({ left: x.offsetLeft - w.offsetLeft - 20, behavior: calm ? 'auto' : 'smooth' }); } }); }), { rootMargin: '-35% 0px -60% 0px' });
+  subs.forEach(x => { const t = document.getElementById(x.hash.slice(1)); t && io.observe(t); });
+}
+
+/* Поделиться, установка, работа без интернета */
+const sb = $('#share'); if (sb) sb.onclick = async () => { const url = location.href.split('#')[0];
+  try { if (navigator.share) return await navigator.share({ title: document.title, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); sb.textContent = 'Ссылка скопирована'; } catch { sb.textContent = url; } };
+if (location.hostname.endsWith('github.io') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let ask; addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; const b = document.createElement('button'); b.className = 'x2'; b.type = 'button'; b.textContent = 'Установить на телефон'; b.onclick = () => ask.prompt(); $('#install').replaceChildren(b); });
 
 /* Поиск и меню */
 const dlg = $('#dlg'), inp = $('#q'), hits = $('#hits'), menu = $('#menu'); let idx, sel = -1;
